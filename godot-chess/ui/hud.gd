@@ -1,4 +1,6 @@
 extends CanvasLayer
+const Profile = preload("res://scripts/profile.gd")
+const PORTRAIT = preload("res://shaders/portrait.gdshader")
 const Laurels = preload("res://ui/laurels.gd")
 const Graph = preload("res://ui/graph.gd")
 const Pace = preload("res://scripts/pace.gd")
@@ -21,6 +23,12 @@ var w := 1600.
 var h := 900.
 var prefs := {}
 var journal
+var player: Profile
+var draft_name := ""
+var draft_avatar := 0
+var draft_title := 0
+var pending_image: Image
+var name_entry: LineEdit
 var scene_name := ""
 var dialog := ""
 var theme_title: Label
@@ -140,6 +148,7 @@ func title():
 		true
 	)
 	_top_controls(false)
+	_profile_chip()
 	var center = clampf(w * .237, 365., 540.)
 	var left = round(center - 300.)
 	var y = round(h * .5 - 335.)
@@ -321,16 +330,31 @@ func _player_card(signum: int, y: int):
 	var edge = Color("d4b579ba") if active else Color("aabfda34")
 	var panel = S.block(players, Rect2(0, y, 221, 129), ink, 16, edge, 10)
 	var white := signum == 1
-	var badge = S.block(
-		panel, Rect2(18, 20, 49, 49), Color("f4e2bf") if white else Color("1e3041"), 25, Color("d5bb814d")
-	)
-	S.icon(badge, Rect2(10, 10, 29, 30), "p6", S.INK if white else Color("dac79f"))
-	var color_text = "백" if white else "흑"
-	if seat:
-		color_text += "  ·  " + ("나" if seat == signum else "상대")
-	if session.bot:
-		color_text += "  ·  " + ("AI" if session.bot == signum else "나")
-	S.caption(panel, Rect2(80, 14, 111, 28), color_text, 18, S.GOLD if active else S.GREY, S.STRONG)
+	var mine: bool = signum == seat or (session.bot and session.bot == -signum)
+	var marker := "백" if white else "흑"
+	var who := marker
+	if mine and not session.archived:
+		_badge(panel, Rect2(16, 19, 52, 52), player.avatar, player.portrait)
+		who += "  ·  " + player.nickname
+	elif seat and session.players.has(signum):
+		var card: Dictionary = session.players[signum]
+		_badge(panel, Rect2(16, 19, 52, 52), card.avatar)
+		who += "  ·  " + card.name
+	else:
+		var badge = S.block(
+			panel, Rect2(18, 20, 49, 49), Color("f4e2bf") if white else Color("1e3041"), 25, Color("d5bb814d")
+		)
+		S.icon(
+			badge,
+			Rect2(10, 10, 29, 30),
+			"cpu" if session.bot == signum else "p6",
+			S.INK if white else Color("dac79f")
+		)
+		if session.bot == signum:
+			who += "  ·  AI"
+	var name_tag = S.caption(panel, Rect2(80, 14, 105, 28), who, 17, S.GOLD if active else S.GREY, S.STRONG)
+	name_tag.clip_text = true
+	name_tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	player_clocks[signum] = S.caption(
 		panel, Rect2(79, 38, 134, 43), session.time_label(signum), 29, S.TEXT, S.STRONG, L, 1
 	)
@@ -501,6 +525,10 @@ func dismiss():
 
 func _modal(key: String, title_text: String, symbol: String, width: float, height: float, locked := false):
 	var fresh := dialog != key
+	if fresh and notice.get_child_count():
+		if toast_tween:
+			toast_tween.kill()
+		_clear(notice)
 	dismiss()
 	dialog = key
 	var shade = S.block(overlay, Rect2(0, 0, w, h), Color("02070ed2"))
@@ -1069,3 +1097,128 @@ func archive(tab: int, page: int):
 		)
 	else:
 		button(pop, Rect2(262, 628, 220, 54), "back", "돌아가기", "", "link")
+
+
+func _badge(parent: Control, box: Rect2, choice: int, image: Texture2D = null):
+	var d := box.size.x
+	var inks = [
+		Color("183347"), Color("593428"), Color("184444"), Color("383157"), Color("334723"), Color("473c31")
+	]
+	var rim := S.block(parent, box, inks[maxi(0, choice)], ceili(d * .5), S.HONEY)
+	var inside := Rect2(3, 3, d - 6, d - 6)
+	if choice < 0 and image:
+		var photo := TextureRect.new()
+		photo.texture = image
+		photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		photo.material = ShaderMaterial.new()
+		photo.material.shader = PORTRAIT
+		S.place(rim, photo, inside)
+	else:
+		S.block(rim, inside, Color.TRANSPARENT, ceili(d * .5), S.LINE)
+		S.icon(rim, Rect2(d * .24, d * .23, d * .52, d * .52), Profile.EMBLEMS[maxi(0, choice)], S.GOLD)
+
+
+func _profile_chip():
+	var chip = button(front, Rect2(44, 27, 282, 68), "profile", "", "", "circle", "내 프로필과 업적")
+	_badge(chip, Rect2(8, 8, 52, 52), player.avatar, player.portrait)
+	var nick := S.caption(chip, Rect2(75, 4, 171, 32), player.nickname, 19, S.TEXT, S.STRONG)
+	nick.clip_text = true
+	nick.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	S.caption(
+		chip,
+		Rect2(75, 32, 199, 28),
+		Profile.MEDALS[player.title][0] + "   ·   Elo %d" % player.rating,
+		15,
+		S.GOLD
+	)
+	S.icon(chip, Rect2(241, 20, 23, 26), "award", S.GOLD)
+	if not player.earned.is_empty():
+		S.block(chip, Rect2(263, 9, 9, 9), S.MINT, 5)
+
+
+func field(parent: Control, rect: Rect2, text: String, hint: String, limit: int) -> LineEdit:
+	var line := LineEdit.new()
+	S.place(parent, line, rect)
+	line.mouse_filter = Control.MOUSE_FILTER_STOP
+	line.add_theme_font_override("font", S.BODY)
+	line.add_theme_font_size_override("font_size", 20)
+	line.add_theme_color_override("font_color", S.TEXT)
+	line.add_theme_color_override("caret_color", S.GOLD)
+	line.add_theme_color_override("font_placeholder_color", Color("788896"))
+	var style := S.frame(Color("061019"), 8, Color("b9c4c952"))
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	line.add_theme_stylebox_override("normal", style)
+	line.add_theme_stylebox_override("focus", S.frame(Color.TRANSPARENT, 8, S.HONEY))
+	line.max_length = limit
+	line.placeholder_text = hint
+	line.text = text
+	return line
+
+
+func profile_view(fresh := false):
+	if fresh:
+		draft_name = player.nickname
+		draft_avatar = player.avatar
+		draft_title = player.title
+		pending_image = null
+		player.earned.clear()
+	_modal("profile", "내 프로필", "user", 928, 706)
+	var left := S.block(pop, Rect2(36, 112, 300, 468), Color("08131e"), 14, S.LINE)
+	var photo := ImageTexture.create_from_image(pending_image) if pending_image else player.portrait
+	_badge(left, Rect2(101, 22, 98, 98), draft_avatar, photo)
+	S.caption(left, Rect2(0, 124, 300, 37), Profile.MEDALS[draft_title][0], 20, S.GOLD, S.STRONG, C)
+	name_entry = field(left, Rect2(18, 173, 264, 51), draft_name, "닉네임", 12)
+	name_entry.text_changed.connect(func(value): draft_name = value)
+	name_entry.text_submitted.connect(func(_value): requested.emit("profile_save"))
+	for i in 6:
+		var emblem = button(
+			left,
+			Rect2(18 + 44 * i, 242, 41, 46),
+			"avatar_%d" % i,
+			"",
+			Profile.EMBLEMS[i],
+			"choice",
+			"문장 선택",
+			17,
+			23
+		)
+		emblem.make_active(i == draft_avatar)
+	button(left, Rect2(18, 305, 264, 50), "pick_photo", "사진 가져오기", "user", "regular", "PNG나 JPG 열기", 17)
+	S.caption(left, Rect2(0, 356, 300, 40), "사진은 내 기기에서만 보입니다.", 15, S.GREY, S.BODY, C)
+	S.block(left, Rect2(18, 402, 264, 1), S.LINE)
+	S.caption(
+		left,
+		Rect2(18, 406, 264, 54),
+		"Elo  %d     ·     %d판     ·     퍼즐 %d" % [player.rating, player.matches, player.puzzles],
+		17,
+		S.GOLD,
+		S.STRONG,
+		C
+	)
+	S.caption(pop, Rect2(363, 108, 343, 40), "업적과 칭호", 22, S.TEXT, S.STRONG)
+	S.caption(
+		pop,
+		Rect2(698, 108, 193, 40),
+		"%d / %d" % [player.medals.size(), Profile.MEDALS.size()],
+		18,
+		S.GOLD,
+		S.STRONG,
+		R
+	)
+	for n in Profile.MEDALS.size():
+		var item: Array = Profile.MEDALS[n]
+		var unlock := n in player.medals
+		var x := 361 + 270 * (n % 2)
+		var y := 159 + 85 * (n / 2)
+		var tile := button(pop, Rect2(x, y, 260, 76), "medal_%d" % n, "", "", "choice")
+		tile.disabled = not unlock
+		tile.make_active(draft_title == n)
+		S.icon(tile, Rect2(17, 23, 31, 31), item[2], S.GOLD if unlock else Color("526373"))
+		S.caption(tile, Rect2(62, 8, 189, 33), item[0], 18, S.TEXT if unlock else S.GREY, S.STRONG)
+		S.caption(tile, Rect2(62, 39, 187, 26), item[1], 15, S.MINT if unlock else Color("81919e"))
+		if draft_title == n:
+			S.diamond(tile, Vector2(239, 22), 7., S.GOLD)
+	S.block(pop, Rect2(36, 603, 856, 1), S.LINE)
+	S.caption(pop, Rect2(38, 623, 531, 51), "달성한 업적을 선택하면 칭호를 바꿀 수 있습니다.", 17, S.GREY)
+	button(pop, Rect2(626, 624, 266, 53), "profile_save", "프로필 저장", "save", "gold", "", 19, 22)

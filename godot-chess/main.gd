@@ -7,6 +7,9 @@ const Orbit = preload("res://scripts/orbit.gd")
 const Catalog = preload("res://scripts/catalog.gd")
 const Sound = preload("res://scripts/sound.gd")
 const Cache = preload("res://scripts/render_cache.gd")
+const Profile = preload("res://scripts/profile.gd")
+var profile := Profile.new()
+var picker: FileDialog
 const Journal = preload("res://scripts/journal.gd")
 var journal := Journal.new()
 var shelf_tab := 0
@@ -75,6 +78,9 @@ func _ready():
 	get_window().min_size = Vector2i(880, 550)
 	if persist:
 		_load_options()
+	profile.open("user://player.json" if persist else "")
+	hud.player = profile
+	session.identity = profile.public_card()
 	journal.open("user://games.json" if persist else "")
 	hud.journal = journal
 	if Cache.needed():
@@ -288,6 +294,7 @@ func _submit(dest: int, p: int):
 
 
 func _played(a: int, b: int, capture: bool):
+	profile.move(session)
 	if session.state == session.State.LIVE:
 		_save_game()
 	_cancel_search()
@@ -329,6 +336,7 @@ func _landing(stamp: int, capture: bool, check: bool):
 
 
 func _finished():
+	profile.finish(session)
 	_save_game()
 	_cancel_search()
 	var stamp = motion_timer
@@ -520,6 +528,8 @@ func _redraw():
 		hud.game_view(session, camera.view_name, camera.side)
 		camera.dirty = true
 	match dia:
+		"profile":
+			hud.profile_view()
 		"archive":
 			hud.archive(shelf_tab, shelf_page)
 		"cpu":
@@ -676,6 +686,49 @@ func _catalog(index: int, color: int, pattern: bool):
 	hud.catalog(gallery)
 
 
+func _open_photo():
+	if not is_instance_valid(picker):
+		picker = FileDialog.new()
+		picker.title = "프로필 사진 선택"
+		picker.access = FileDialog.ACCESS_FILESYSTEM
+		picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		picker.filters = PackedStringArray(["*.jpg,*.jpeg,*.png; JPEG, PNG"])
+		picker.use_native_dialog = true
+		picker.file_selected.connect(_photo_selected)
+		add_child(picker)
+	picker.popup_centered_ratio(.68)
+
+
+func _photo_selected(path: String):
+	if hud.dialog != "profile":
+		return
+	var image = profile.load_photo(path)
+	if image == null:
+		hud.toast("8MB 이하, 4096px 이하의 PNG 또는 JPG를 선택하세요.")
+		return
+	hud.pending_image = image
+	hud.draft_avatar = -1
+	hud.profile_view()
+
+
+func _apply_profile():
+	var nick := Profile.clean_name(hud.draft_name)
+	if nick.is_empty() or nick != hud.draft_name.strip_edges():
+		hud.toast("닉네임은 한글, 영문, 숫자 등으로 1~12자까지 입력하세요.")
+		return
+	if hud.draft_avatar < 0 and hud.pending_image != null and not profile.set_photo(hud.pending_image):
+		hud.toast("사진을 저장하지 못했습니다.")
+		return
+	profile.nickname = nick
+	profile.avatar = hud.draft_avatar
+	profile.title = hud.draft_title
+	var saved := profile.flush()
+	session.identity = profile.public_card()
+	hud.dismiss()
+	hud.title()
+	hud.toast("프로필을 저장했습니다." if saved else "프로필을 기기에 저장하지 못했습니다.")
+
+
 func _action(key: String):
 	if key == "draw_menu":
 		key = "draw"
@@ -688,6 +741,12 @@ func _action(key: String):
 			_catalog(gallery.kind, gallery.side, not gallery.diagram)
 		"home_exit":
 			_home()
+		"profile":
+			hud.profile_view(true)
+		"profile_save":
+			_apply_profile()
+		"pick_photo":
+			_open_photo()
 		"archive":
 			shelf_tab = int(journal.list_for(0).is_empty() and not journal.finished.is_empty())
 			shelf_page = 0
@@ -815,6 +874,15 @@ func _action(key: String):
 		_:
 			var index := int(key.get_slice("_", 1))
 			match key.get_slice("_", 0):
+				"avatar":
+					hud.draft_avatar = index
+					hud.profile_view()
+					return
+				"medal":
+					if index in profile.medals:
+						hud.draft_title = index
+						hud.profile_view()
+					return
 				"load":
 					_load_game(index)
 					return

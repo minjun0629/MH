@@ -3,7 +3,11 @@ extends Node
 ## No arbitrary nodes, methods or serialized objects travel over the network.
 const Rules = preload("res://rules.gd")
 const PORT = 24680
-const PROTOCOL = 3
+const PROTOCOL = 4
+const Profile = preload("res://scripts/profile.gd")
+var identity := Profile.card({})
+var opponent := Profile.card({})
+var players := {}
 const Pace = preload("res://scripts/pace.gd")
 const TIMES = Pace.IDS
 const Rooms = preload("res://scripts/rooms.gd")
@@ -89,6 +93,8 @@ func time_label(color: int) -> String:
 
 func close():
 	archived = false
+	players.clear()
+	opponent = Profile.card({})
 	save_id = ""
 	bot = 0
 	lan.stop()
@@ -147,7 +153,7 @@ func _peer_entered(id: int):
 		remote_id = id
 	elif seat == -1 and id == 1:
 		remote_id = 1
-		_ready_for_game.rpc_id(1, PROTOCOL, join_code)
+		_ready_for_game.rpc_id(1, PROTOCOL, join_code, identity)
 
 
 func _peer_left(id: int):
@@ -177,27 +183,32 @@ func _guest() -> bool:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _ready_for_game(version: int, requested: String):
+func _ready_for_game(version: int, requested: String, guest: Dictionary):
 	if not _guest() or state != State.WAITING:
 		return
 	if version != PROTOCOL or (requested != "" and requested != lan.code):
 		peer.disconnect_peer(remote_id)
 		return
+	opponent = Profile.card(guest)
 	_start_both()
 
 
 func _start_both():
 	var id := match_id + 1
 	if seat == 1:
-		_begin.rpc_id(remote_id, control, id)
+		_begin.rpc_id(remote_id, control, id, identity)
 	_begin(control, id)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _begin(duration: int, id: int):
+func _begin(duration: int, id: int, host: Dictionary = {}):
 	if duration not in TIMES:
 		return
 	lan.stop()
+	if seat == -1:
+		opponent = Profile.card(host)
+	if seat:
+		players = {seat: identity, -seat: opponent}
 	match_id = id
 	archived = false
 	save_id = Crypto.new().generate_random_bytes(12).hex_encode()

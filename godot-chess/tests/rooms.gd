@@ -53,6 +53,11 @@ func until(test: Callable, desc: String):
 func run():
 	white = make_player("Host")
 	black = make_player("Guest")
+	white.profile.nickname = "은하"
+	black.profile.nickname = "별빛"
+	black.profile.avatar = 3
+	for app in [white, black]:
+		app.session.identity = app.profile.public_card()
 	await process_frame
 	click(white, "online")
 	click(white, "create")
@@ -68,6 +73,14 @@ func run():
 		quit(1)
 		return
 	verify(white.hud.seat == 1 and black.hud.seat == -1 and black.camera.side == -1, "Seat and perspective")
+	verify(
+		(
+			white.session.players[-1].name == "별빛"
+			and white.session.players[-1].avatar == 3
+			and black.session.players[1].name == "은하"
+		),
+		"Public identity exchanged"
+	)
 	verify(black.session.seconds == 300 and white.session.seconds == 300, "Host controls both timers")
 	click(white, "menu")
 	verify(not white.session.paused, "Online clock runs in the menu")
