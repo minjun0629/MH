@@ -111,5 +111,25 @@ func run():
 	black._home()
 	await until(func(): return white.hud.dialog == "lost", "Guest left")
 	white._home()
+	black.session.lan.search_address = "127.0.0.1"
+	click(white, "online")
+	click(white, "create")
+	var code = white.session.lan.code
+	verify(white.session.Rooms.valid_code(code), "Host has a six digit code")
+	click(black, "online")
+	click(black, "room_1")
+	black.hud.ip_entry.text = "%06d" % ((int(code) + 1) % 1000000)
+	click(black, "connect")
+	await until(
+		func(): return black.hud.dialog == "join" and black.hud.dialog_error != "", "Reject unknown room code"
+	)
+	verify(white.hud.dialog == "waiting", "Host unaffected by a mistyped code")
+	black.hud.ip_entry.text = code.left(3) + " " + code.right(3)
+	click(black, "connect")
+	await until(func(): return black.hud.scene_name == "game", "Join by six digits only")
+	verify(white.hud.scene_name == "game", "Code matched the waiting host")
+	black._home()
+	await until(func(): return white.hud.dialog == "lost", "Clean up code room")
+	white._home()
 	print("Rooms: ", count - failed, " passed, ", failed, " failed")
 	quit(1 if failed else 0)

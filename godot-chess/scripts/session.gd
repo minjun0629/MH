@@ -24,6 +24,7 @@ var peer: ENetMultiplayerPeer
 var remote_id := 0
 var seconds := 0
 var control := 0
+var join_code := ""
 var elapsed := {1: 0., -1: 0.}
 var before_moves := []
 var offer := 0
@@ -107,12 +108,13 @@ func local(duration: int):
 	_begin(duration, match_id + 1)
 
 
-func open_room(side: int, address: String, duration: int) -> Error:
+func open_room(side: int, address: String, duration: int, expected_code := "") -> Error:
 	if side not in [1, -1] or duration not in TIMES:
 		return ERR_INVALID_PARAMETER
 	if side == -1 and not address.is_valid_ip_address():
 		return ERR_INVALID_PARAMETER
 	close()
+	join_code = expected_code
 	peer = ENetMultiplayerPeer.new()
 	var err := peer.create_server(PORT, 1) if side == 1 else peer.create_client(address, PORT)
 	if err != OK:
@@ -136,7 +138,7 @@ func _peer_entered(id: int):
 		remote_id = id
 	elif seat == -1 and id == 1:
 		remote_id = 1
-		_ready_for_game.rpc_id(1, PROTOCOL)
+		_ready_for_game.rpc_id(1, PROTOCOL, join_code)
 
 
 func _peer_left(id: int):
@@ -166,10 +168,10 @@ func _guest() -> bool:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _ready_for_game(version: int):
+func _ready_for_game(version: int, requested: String):
 	if not _guest() or state != State.WAITING:
 		return
-	if version != PROTOCOL:
+	if version != PROTOCOL or (requested != "" and requested != lan.code):
 		peer.disconnect_peer(remote_id)
 		return
 	_start_both()

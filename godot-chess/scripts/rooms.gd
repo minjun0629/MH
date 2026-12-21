@@ -10,6 +10,9 @@ var searching := false
 var started := 0
 var last_sent := -1000
 var target := ""
+var search_address := "255.255.255.255"
+var code := ""
+var requested := ""
 var prefix := ""
 var times: Array
 
@@ -36,7 +39,17 @@ func _bind(port: int) -> bool:
 	return true
 
 
+static func valid_code(value: String) -> bool:
+	if value.length() != 6:
+		return false
+	for ch in value:
+		if ch not in "0123456789":
+			return false
+	return true
+
+
 func listen() -> bool:
+	code = "%06d" % (Crypto.new().generate_random_bytes(4).decode_u32(0) % 1000000)
 	return _bind(PORT)
 
 
@@ -65,16 +78,19 @@ func answer(seconds: int):
 			continue
 		var port := socket.get_packet_port()
 		socket.set_dest_address(ip, port)
-		socket.put_packet((prefix + "OPEN/%d" % seconds).to_ascii_buffer())
+		socket.put_packet((prefix + "OPEN/%d/%s" % [seconds, code]).to_ascii_buffer())
 		last_sent = now
 
 
-func find(address := "255.255.255.255") -> bool:
+func find(address := "", matching := "") -> bool:
 	rooms.clear()
+	requested = matching
+	if not requested.is_empty() and not valid_code(requested):
+		return false
 	if not _bind(0):
 		return false
 	socket.set_broadcast_enabled(true)
-	target = address
+	target = address if not address.is_empty() else search_address
 	started = Time.get_ticks_msec()
 	searching = true
 	return true
@@ -102,12 +118,15 @@ func update() -> bool:
 		var response := packet.get_string_from_ascii()
 		if not response.begins_with(prefix + "OPEN/"):
 			continue
-		var control := response.trim_prefix(prefix + "OPEN/")
+		var control := response.get_slice("/", 3)
+		var id := response.get_slice("/", 4)
+		if not valid_code(id) or (requested != "" and requested != id):
+			continue
 		if not control.is_valid_int() or int(control) not in times:
 			continue
 		if rooms.any(func(room): return room.ip == ip):
 			continue
-		rooms.append({"ip": ip, "seconds": int(control)})
+		rooms.append({"ip": ip, "seconds": int(control), "code": id})
 		changed = true
 		if rooms.size() >= MAX_ROOMS:
 			stop()

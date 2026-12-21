@@ -568,7 +568,7 @@ func network(joining: bool, reason := ""):
 	_modal("join" if joining else "host", "네트워크 대국", "globe", 572, 485)
 	_choose(112, ["방 만들기", "참가하기"], "room_", int(joining), 37., 504.)
 	if joining:
-		S.caption(pop, Rect2(38, 183, 495, 28), "호스트 IP 주소", 18, S.GOLD, S.STRONG)
+		S.caption(pop, Rect2(38, 183, 495, 28), "방 코드   ·   6자리", 18, S.GOLD, S.STRONG)
 		ip_entry = LineEdit.new()
 		S.place(pop, ip_entry, Rect2(37, 224, 351, 58))
 		button(
@@ -585,12 +585,12 @@ func network(joining: bool, reason := ""):
 		style.content_margin_right = 18.
 		ip_entry.add_theme_stylebox_override("normal", style)
 		ip_entry.add_theme_stylebox_override("focus", S.frame(Color.TRANSPARENT, 8, S.HONEY))
-		ip_entry.placeholder_text = "예: 192.168.0.10"
+		ip_entry.placeholder_text = "000 000  또는  호스트 IP"
 		ip_entry.text = last_input
 		ip_entry.max_length = 48
 		ip_entry.text_submitted.connect(func(_t): requested.emit("connect"))
 		_focus_ip.call_deferred()
-		S.caption(pop, Rect2(38, 294, 495, 28), "IP를 입력하거나 같은 네트워크의 방을 찾아보세요.", 17, S.GREY)
+		S.caption(pop, Rect2(38, 294, 495, 28), "같은 Wi-Fi의 친구에게 받은 코드를 입력하세요.", 17, S.GREY)
 	else:
 		S.caption(pop, Rect2(38, 183, 495, 28), "플레이어별 제한 시간", 18, S.GOLD, S.STRONG)
 		_times(226)
@@ -622,7 +622,7 @@ func browse(lan):
 		"열린 방을 찾고 있습니다…" if lan.searching else ("%d개의 방을 찾았습니다." % total if total else "열린 방을 찾지 못했습니다.")
 	)
 	S.caption(pop, Rect2(38, 105, 500, 35), status, 19, S.GOLD, S.STRONG)
-	S.caption(pop, Rect2(38, 144, 500, 29), "친구의 호스트 IP를 확인한 뒤 선택하면 흑으로 참가합니다.", 16, S.GREY)
+	S.caption(pop, Rect2(38, 144, 500, 29), "친구의 방 코드를 확인한 뒤 선택하면 흑으로 참가합니다.", 16, S.GREY)
 	var panel = S.block(pop, Rect2(37, 190, 498, 242), Color("07101a"), 11, S.LINE)
 	var view = ScrollContainer.new()
 	S.place(panel, view, Rect2(10, 8, 478, 225))
@@ -646,35 +646,58 @@ func browse(lan):
 			body,
 			Rect2(1, n * 57 + 1, 458, 51),
 			"near_%d" % n,
-			"%s      ·      %s" % [room.ip, pace],
+			"%s    ·    %s" % [room.code, pace],
 			"globe",
 			"outline",
 			"이 방에 흑으로 참가",
 			18,
 			20
 		)
-	button(pop, Rect2(37, 457, 239, 56), "back", "IP 직접 입력")
+	button(pop, Rect2(37, 457, 239, 56), "back", "코드 입력")
 	button(pop, Rect2(289, 457, 246, 56), "find", "다시 찾기", "", "gold", "", 19).disabled = lan.searching
 
 
-func waiting(host: bool, address: String):
-	_modal("waiting", "참가 대기 중" if host else "연결 중", "globe", 560, 360, true)
+func lookup(code: String):
+	_modal("lookup", "방 찾는 중", "globe", 540, 330, true)
+	S.caption(pop, Rect2(30, 103, 480, 64), code, 38, S.GOLD, S.STRONG, C, 6)
+	S.caption(pop, Rect2(30, 178, 480, 36), "같은 네트워크에 있는 방을 찾고 있습니다.", 18, S.GREY, S.BODY, C)
+	button(pop, Rect2(45, 243, 450, 54), "back", "취소")
+
+
+func waiting(host: bool, address: String, code := ""):
 	room_ip = address
-	S.caption(
-		pop,
-		Rect2(36, 106, 488, 44),
-		"친구에게 아래 호스트 주소를 알려주세요." if host else "호스트의 응답을 기다립니다.",
-		19,
-		S.TEXT,
-		S.BODY,
-		C
+	var has_code = host and not code.is_empty()
+	_modal(
+		"waiting",
+		"친구 초대" if has_code else ("참가 대기 중" if host else "연결 중"),
+		"globe",
+		574,
+		449 if has_code else 348,
+		true
 	)
-	var box = S.block(pop, Rect2(45, 161, 470, 61), Color("07101a"), 10, S.LINE)
-	S.caption(box, Rect2(12, 1, 407, 59), address, 22, S.GOLD, S.STRONG, C)
-	if host:
-		button(box, Rect2(410, 8, 45, 45), "copy_ip", "", "copy", "bare", "호스트 주소 복사", 16, 20)
-	S.caption(pop, Rect2(35, 229, 490, 28), "UDP 24680   ·   호스트 백 / 참가자 흑", 16, S.GREY, S.BODY, C)
-	button(pop, Rect2(45, 276, 470, 51), "cancel_wait", "취소")
+	if has_code:
+		S.caption(pop, Rect2(36, 106, 502, 36), "같은 네트워크의 친구에게 방 코드를 알려주세요.", 18, S.TEXT, S.BODY, C)
+		var frame = S.block(pop, Rect2(45, 161, 484, 96), Color("07101a"), 12, S.LINE)
+		S.caption(frame, Rect2(17, 0, 385, 95), code.left(3) + " " + code.right(3), 49, S.GOLD, S.STRONG, C, 6)
+		button(frame, Rect2(405, 24, 48, 48), "copy_code", "", "copy", "circle", "방 코드 복사")
+		S.caption(pop, Rect2(47, 273, 414, 38), "호스트 IP      " + address, 17, S.GREY, S.BODY, C)
+		button(pop, Rect2(454, 269, 46, 46), "copy_ip", "", "copy", "bare", "주소 복사", 16, 19)
+		S.caption(pop, Rect2(37, 314, 500, 29), "호스트 백   ·   참가자 흑   ·   참가 대기 중", 16, S.GOLD, S.BODY, C)
+	else:
+		S.caption(
+			pop,
+			Rect2(36, 106, 502, 36),
+			"방 검색을 사용할 수 없습니다. 호스트 IP를 공유하세요." if host else "호스트의 응답을 기다립니다.",
+			18,
+			S.TEXT,
+			S.BODY,
+			C
+		)
+		S.caption(pop, Rect2(44, 153, 481, 57), address, 23, S.GOLD, S.STRONG, C)
+		if host:
+			button(pop, Rect2(466, 154, 45, 45), "copy_ip", "", "copy", "bare", "주소 복사")
+		S.caption(pop, Rect2(35, 218, 504, 28), "UDP 24680   ·   호스트 백 / 참가자 흑", 16, S.GREY, S.BODY, C)
+	button(pop, Rect2(45, pop.size.y - 85, 484, 51), "cancel_wait", "취소")
 
 
 func pause_screen():

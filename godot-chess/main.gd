@@ -335,6 +335,11 @@ func _process(delta: float):
 	if hud.scene_name == "title":
 		if hud.dialog == "find" and session.lan.update():
 			hud.browse(session.lan)
+		elif hud.dialog == "lookup" and session.lan.update():
+			if not session.lan.rooms.is_empty():
+				_open(false, session.lan.rooms[0].ip, session.lan.requested)
+			elif not session.lan.searching:
+				hud.network(true, "방을 찾지 못했습니다. 코드와 같은 네트워크인지 확인하세요.")
 		if prefs.motion and not hud.dialog and not render_cache:
 			title_time += minf(delta, .08)
 			studio.menu_shot(title_time)
@@ -383,8 +388,12 @@ func _redraw():
 			hud.network(dia == "join", err)
 		"find":
 			hud.browse(session.lan)
+		"lookup":
+			hud.lookup(session.lan.requested)
 		"waiting":
-			hud.waiting(session.seat == 1, address)
+			hud.waiting(
+				session.seat == 1, address, session.lan.code if session.seat == 1 and session.lan.socket else ""
+			)
 		"promotion":
 			hud.promotion()
 		"result":
@@ -447,7 +456,7 @@ func _back():
 				hud.pause_screen()
 			else:
 				_resume()
-		"find":
+		"find", "lookup":
 			session.lan.stop()
 			hud.network(true)
 		"waiting":
@@ -477,18 +486,25 @@ func _host_address() -> String:
 	return "127.0.0.1"
 
 
-func _open(host: bool, room_address := ""):
+func _open(host: bool, room_address := "", expected_code := ""):
 	var ip = room_address
 	if not host and ip.is_empty():
 		ip = hud.ip_entry.text.strip_edges()
-	if not host and not ip.is_valid_ip_address():
-		hud.network(true, "올바른 IP 주소를 입력하세요.")
+	var candidate = ip.replace(" ", "").replace("-", "")
+	if not host and session.Rooms.valid_code(candidate):
+		if session.lan.find("", candidate):
+			hud.lookup(candidate)
+		else:
+			hud.network(true, "방 검색을 시작할 수 없습니다. 호스트 IP를 입력하세요.")
 		return
-	var err = session.open_room(1 if host else -1, ip, prefs.duration)
+	if not host and not ip.is_valid_ip_address():
+		hud.network(true, "여섯 자리 방 코드 또는 IP 주소를 입력하세요.")
+		return
+	var err = session.open_room(1 if host else -1, ip, prefs.duration, expected_code)
 	if err != OK:
 		hud.network(not host, "UDP 24680 포트가 이미 사용 중입니다." if host else "이 주소에 연결할 수 없습니다.")
 		return
-	hud.waiting(host, _host_address() if host else ip)
+	hud.waiting(host, _host_address() if host else ip, session.lan.code if host and session.lan.socket else "")
 
 
 func _toggle_history():
@@ -533,6 +549,9 @@ func _action(key: String):
 			var joining = session.seat == -1
 			session.close()
 			hud.network(joining)
+		"copy_code":
+			DisplayServer.clipboard_set(session.lan.code)
+			hud.toast("방 코드를 복사했습니다.")
 		"copy_ip":
 			DisplayServer.clipboard_set(hud.room_ip)
 			hud.toast("호스트 IP를 복사했습니다.")
@@ -617,7 +636,7 @@ func _action(key: String):
 					var address: String = session.lan.rooms[index].ip
 					session.lan.stop()
 					hud.last_input = address
-					_open(false, address)
+					_open(false, address, session.lan.rooms[index].code)
 					return
 				"figure":
 					_catalog(index, gallery.side, gallery.diagram)
