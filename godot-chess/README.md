@@ -2,7 +2,7 @@
 
 기물을 한 손으로 집어 옮기듯 드래그하고, 비숍의 눈높이까지 카메라를 낮춰 보세요. Godot 4.7.2로 만든 한국어 3D 체스입니다. 한 컴퓨터에서 번갈아 두거나 같은 네트워크의 친구와 대국할 수 있습니다.
 
-[Windows와 Linux 다운로드](https://github.com/minjun0629/MH/releases/tag/aurum-chess-v2.0.0) · [22초 플레이 영상](https://github.com/minjun0629/MH/releases/download/aurum-chess-v2.0.0/Aurum-Chess-Gameplay.mp4)
+[Windows와 Linux 다운로드](https://github.com/minjun0629/MH/releases/tag/aurum-chess-v2.0.0) · [22초 플레이 영상](https://raw.githubusercontent.com/minjun0629/MH/aurum-chess-v2.0.0-files/Aurum-Chess-Gameplay.mp4)
 
 ![선택한 폰과 이동 가능한 칸, 대국 시계와 기보가 표시된 체스판](media/Play.jpg)
 
