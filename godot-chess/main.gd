@@ -7,6 +7,11 @@ const Orbit = preload("res://scripts/orbit.gd")
 const Catalog = preload("res://scripts/catalog.gd")
 const Sound = preload("res://scripts/sound.gd")
 const Cache = preload("res://scripts/render_cache.gd")
+const Coach = preload("res://scripts/coach.gd")
+var coach := Coach.new()
+var thinking_stamp := -1
+var next_ai_time := 0
+var hint_move := ""
 const PREFS = "user://preferences.cfg"
 @onready var studio: Studio = $Atelier
 var hud := HUD.new()
@@ -17,6 +22,8 @@ var sound := Sound.new()
 var render_cache: Cache
 var prefs := {
 	"muted": false,
+	"level": 4,
+	"color": 0,
 	"fullscreen": false,
 	"finish": 0,
 	"duration": 0,
@@ -26,6 +33,14 @@ var prefs := {
 	"motion": true,
 	"auto": false
 }
+var persist := not (
+	OS.is_debug_build()
+	and (
+		OS.get_cmdline_args().has("-s")
+		or OS.get_cmdline_args().has("--script")
+		or DisplayServer.get_name() == "headless"
+	)
+)
 var title_time := 0.
 var selected := -1
 var hover_index := -1
@@ -49,7 +64,8 @@ var prior_dialog_on_prompt := ""
 
 func _ready():
 	get_window().min_size = Vector2i(880, 550)
-	_load_options()
+	if persist:
+		_load_options()
 	if Cache.needed():
 		render_cache = Cache.new()
 		render_cache.attach(self, studio)
@@ -58,6 +74,8 @@ func _ready():
 	session.name = "Session"
 	add_child(session)
 	add_child(sound)
+	add_child(coach)
+	coach.answered.connect(_coach_reply)
 	add_child(hud)
 	hud.prefs = prefs
 	hud.requested.connect(_action)
@@ -101,6 +119,8 @@ func _load_options():
 	if prefs.duration not in session.TIMES:
 		prefs.duration = 0
 	prefs.finish = clampi(prefs.finish, 0, 2)
+	prefs.level = clampi(prefs.level, 1, 10)
+	prefs.color = clampi(prefs.color, 0, 2)
 
 
 func _preferences(save := true):
@@ -112,7 +132,7 @@ func _preferences(save := true):
 	sound.configure(prefs)
 	camera.animated = prefs.motion and not render_cache
 	hud.update_icons()
-	if not save:
+	if not save or not persist:
 		return
 	var cfg := ConfigFile.new()
 	for key in prefs:
@@ -133,6 +153,7 @@ func _fade_in():
 
 
 func _home():
+	_cancel_search()
 	motion_timer += 1
 	session.close()
 	hud.dismiss()
@@ -149,6 +170,7 @@ func _home():
 
 
 func _begin():
+	_cancel_search()
 	motion_timer += 1
 	hud.dismiss()
 	hud.replay_ply = -1
@@ -157,7 +179,7 @@ func _begin():
 	_clear_pointer()
 	selected = -1
 	targets = []
-	camera.start(-1 if session.seat == -1 else 1, prefs.motion)
+	camera.start(-1 if session.seat == -1 or session.bot == 1 else 1, prefs.motion)
 	studio.populate(session.game.b)
 	hud.game_view(session, camera.view_name, camera.side)
 	_show_targets()
@@ -191,6 +213,7 @@ func _clear_pointer():
 
 
 func _select(i: int):
+	hint_move = ""
 	selected = i
 	targets = session.game.legal(i) if i >= 0 else []
 	if selected >= 0:
@@ -222,6 +245,7 @@ func _submit(dest: int, p: int):
 
 
 func _played(a: int, b: int, capture: bool):
+	_cancel_search()
 	motion_timer += 1
 	studio.execute(a, b, session.game.b, dragged_move)
 	camera.follow(b)
@@ -251,6 +275,7 @@ func _landing(stamp: int, capture: bool, check: bool):
 		sound.hit("check", -8.)
 	if (
 		prefs.auto
+		and not session.bot
 		and session.seat == 0
 		and camera.side != session.game.turn
 		and session.state == session.State.LIVE
@@ -259,6 +284,7 @@ func _landing(stamp: int, capture: bool, check: bool):
 
 
 func _finished():
+	_cancel_search()
 	var stamp = motion_timer
 	_clear_pointer()
 	if selected != -1:
@@ -275,13 +301,14 @@ func _finished():
 
 
 func _rewound():
+	_cancel_search()
 	motion_timer += 1
 	_clear_pointer()
 	hud.replay_ply = -1
 	studio.populate(session.game.b)
 	_select(-1)
 	_refocus()
-	if prefs.auto and camera.side != session.game.turn:
+	if prefs.auto and not session.bot and camera.side != session.game.turn:
 		_change_camera("flip")
 	hud.refresh_game()
 	sound.hit("place")
@@ -314,6 +341,7 @@ func _review(ply: int):
 	selected = -1
 	targets = []
 	hud.timeline = true
+	_cancel_search()
 	session.pause_local(ply >= 0)
 	if ply < 0:
 		hud.replay_ply = -1
@@ -354,6 +382,15 @@ func _process(delta: float):
 			render_cache.gesture(rotate_button != 0 or dragging)
 		camera.update(delta)
 		hud.clocks()
+		if (
+			session.bot
+			and session.bot == session.game.turn
+			and _active_board()
+			and thinking_stamp != motion_timer
+			and Time.get_ticks_msec() >= next_ai_time
+		):
+			thinking_stamp = motion_timer
+			coach.request(session.game, "turn", session.game.records.size(), session.bot_level)
 
 
 func _resized():
@@ -378,6 +415,8 @@ func _redraw():
 		hud.game_view(session, camera.view_name, camera.side)
 		camera.dirty = true
 	match dia:
+		"cpu":
+			hud.computer()
 		"settings":
 			hud.options()
 		"guide":
@@ -436,6 +475,7 @@ func _change_camera(key: String):
 
 
 func _open_menu():
+	_cancel_search()
 	if hud.replay_ply >= 0:
 		_review(-1)
 	_clear_pointer()
@@ -534,6 +574,14 @@ func _action(key: String):
 			_home()
 		"local":
 			session.local(prefs.duration)
+		"cpu":
+			hud.computer()
+		"cpu_start":
+			_preferences()
+			var bot = [-1, 1, [-1, 1].pick_random()][prefs.color]
+			session.local(prefs.duration, bot, prefs.level)
+		"hint":
+			_hint()
 		"online", "room_0":
 			hud.network(false)
 		"room_1":
@@ -613,7 +661,7 @@ func _action(key: String):
 		"yes_leave", "home":
 			_home()
 		"yes_restart":
-			session.local(session.control)
+			session.local(session.control, session.bot, session.bot_level)
 		"yes_resign", "yes_draw", "accept", "decline":
 			_resume()
 			session.action("draw" if key == "accept" else key.trim_prefix("yes_"))
@@ -651,6 +699,14 @@ func _action(key: String):
 					hud.dismiss()
 					_submit(promote_dest, index)
 					return
+				"level":
+					prefs.level = index + 1
+					hud.computer()
+					return
+				"color":
+					prefs.color = index
+					hud.computer()
+					return
 				"limit":
 					prefs.duration = session.TIMES[index]
 				"theme":
@@ -663,7 +719,9 @@ func _action(key: String):
 				_:
 					return
 			_preferences()
-			if hud.dialog == "host":
+			if hud.dialog == "cpu":
+				hud.computer()
+			elif hud.dialog == "host":
 				hud.network(false)
 			else:
 				hud.options()
@@ -738,6 +796,8 @@ func _hover(i: int):
 	# On software drivers a full redraw per hovered square causes input lag.
 	if not render_cache or dragging:
 		studio.hover(i)
+		if selected >= 0 and hint_move.is_empty() and not dragging:
+			studio.trace(selected, i if i in targets else -1)
 	var can_click = i >= 0 and (i in targets or session.game.b[i] * session.game.turn > 0)
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if can_click else Input.CURSOR_ARROW)
 
@@ -785,6 +845,8 @@ func _key(e: InputEventKey) -> bool:
 			_action("zen")
 		KEY_H:
 			_action("history")
+		KEY_I:
+			_hint()
 		KEY_V:
 			_change_camera("front")
 		KEY_C:
@@ -856,6 +918,56 @@ func _unhandled_input(event: InputEvent):
 					_select(i)
 			else:
 				_select(-1)
+
+
+func _cancel_search():
+	coach.cancel()
+	hint_move = ""
+	thinking_stamp = -1
+	next_ai_time = Time.get_ticks_msec() + (420 if prefs.motion else 40)
+
+
+func _active_board() -> bool:
+	return (
+		session.state == session.State.LIVE
+		and not session.paused
+		and hud.dialog == ""
+		and hud.replay_ply < 0
+		and hud.scene_name == "game"
+	)
+
+
+func _hint():
+	if not _active_board() or session.seat or not session.can_move():
+		return
+	_clear_pointer()
+	coach.request(session.game, "hint", session.game.records.size())
+
+
+func _coach_reply(kind: String, ply: int, code: String, _score: int):
+	if ply != session.game.records.size() or session.seat:
+		return
+	if kind == "turn":
+		thinking_stamp = -1
+		if _active_board() and not session.computer_move(code):
+			next_ai_time = Time.get_ticks_msec() + 500
+		return
+	if kind == "hint" and _active_board() and session.can_move():
+		var move = session.game.parse_move(code)
+		if move.is_empty():
+			return
+		_select(move[0])
+		hint_move = code
+		studio.trace(move[0], move[1], true)
+		hud.toast(
+			(
+				"추천 수     "
+				+ code.left(2)
+				+ "  →  "
+				+ code.substr(2, 2)
+				+ ("  = " + code.right(1).to_upper() if code.length() == 5 else "")
+			)
+		)
 
 
 func _shutdown():

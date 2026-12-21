@@ -360,6 +360,9 @@ const MENU_LAYOUT = {
 }
 @onready var markers := Node3D.new()
 var marker_hover: MeshInstance3D
+var route: MeshInstance3D
+var lit_unit: MeshInstance3D
+var lit_original: Array = []
 var hits := {}
 var fast := false
 var animations := {}
@@ -444,6 +447,8 @@ func hover(i: int):
 
 func mark(selected: int, legal: Array, last: Array, checked: int):
 	frame_changed.emit()
+	route = null
+	_light_selection(selected)
 	for n in markers.get_children():
 		n.queue_free()
 	marker_hover = null
@@ -616,3 +621,66 @@ func execute(i: int, j: int, board: Array, dragging := false):
 		_remove((i / 8) * 8 + j % 8, not fast)
 	_relocate(i, j, board[j], dragging)
 	reflect()
+
+
+func _light_selection(index: int):
+	if is_instance_valid(lit_unit):
+		for i in lit_original.size():
+			lit_unit.set_surface_override_material(i, lit_original[i])
+	lit_original.clear()
+	lit_unit = null
+	if not pieces.has(index):
+		return
+	lit_unit = pieces[index]
+	for n in lit_unit.mesh.get_surface_count():
+		var source: ShaderMaterial = lit_unit.get_surface_override_material(n)
+		lit_original.append(source)
+		var warm = source.duplicate()
+		warm.set_shader_parameter("selected", .68)
+		lit_unit.set_surface_override_material(n, warm)
+
+
+# Tapered ribbon in board space so an indicated move remains attached to
+# the correct square through every orbit, flip, zoom, and window resize.
+func trace(a: int, b: int, suggested := false):
+	if is_instance_valid(route):
+		route.queue_free()
+	route = null
+	frame_changed.emit()
+	if a < 0 or b < 0 or a == b:
+		return
+	var start = square(a)
+	var dir: Vector3 = square(b) - start
+	var len := dir.length()
+	dir = dir.normalized()
+	var cross := dir.cross(Vector3.UP)
+	var end := len - (.33 if pieces.has(b) else .115)
+	var head := minf(.24, (end - .27) * .6)
+	var path = ImmediateMesh.new()
+	var mat = StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.render_priority = 6
+	mat.albedo_color = Color("ffd774ed") if suggested else Color("79f1d0d8")
+	path.surface_begin(Mesh.PRIMITIVE_TRIANGLES, mat)
+	var stem := .045 if suggested else .032
+	var border := head * .62
+	var cut := end - head
+	for point in [
+		Vector2(.26, -stem),
+		Vector2(cut, -stem),
+		Vector2(cut, stem),
+		Vector2(.26, -stem),
+		Vector2(cut, stem),
+		Vector2(.26, stem),
+		Vector2(cut, -border),
+		Vector2(cut, border),
+		Vector2(end, 0)
+	]:
+		path.surface_add_vertex(start + dir * point.x + cross * point.y + Vector3.UP * .021)
+	path.surface_end()
+	route = MeshInstance3D.new()
+	route.mesh = path
+	route.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	markers.add_child(route)

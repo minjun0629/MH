@@ -147,15 +147,14 @@ func title():
 		var start = edge if signum == 1 else edge - 109
 		S.block(stack, Rect2(start, 258, 109, 1), Color("ebc58691"))
 		S.diamond(stack, Vector2(edge, 258), 5.)
-	button(stack, Rect2(103, 345, 394, 72), "local", "로컬 대국", "players", "gold", "한 기기에서 두 사람이 플레이합니다", 23, 27)
-	button(
-		stack, Rect2(103, 435, 394, 72), "online", "네트워크 대국", "globe", "outline", "호스트 IP로 친구와 연결합니다", 23, 27
-	)
-	button(stack, Rect2(84, 543, 132, 54), "catalog", "기물 도감", "p2", "link", "3D로 기물 살펴보기", 17, 21)
-	S.block(stack, Rect2(219, 560, 1, 19), S.LINE)
-	button(stack, Rect2(222, 543, 154, 54), "guide", "플레이 방법", "book", "link", "조작법과 특수 규칙", 17, 19)
-	S.block(stack, Rect2(379, 560, 1, 19), S.LINE)
-	button(stack, Rect2(382, 543, 130, 54), "exit", "게임 종료", "power", "link", "", 17, 19)
+	button(stack, Rect2(85, 311, 430, 66), "online", "친구와 대국", "globe", "gold", "방 코드로 함께 두기", 22, 27)
+	button(stack, Rect2(85, 389, 430, 66), "cpu", "AI 대국", "cpu", "outline", "10단계 컴퓨터 대전", 22, 27)
+	button(stack, Rect2(85, 467, 430, 66), "local", "로컬 대국", "players", "outline", "한 기기에서 두 사람", 22, 27)
+	button(stack, Rect2(84, 556, 132, 54), "catalog", "기물 도감", "p2", "link", "3D로 기물 살펴보기", 17, 21)
+	S.block(stack, Rect2(219, 573, 1, 19), S.LINE)
+	button(stack, Rect2(222, 556, 154, 54), "guide", "플레이 방법", "book", "link", "조작법과 특수 규칙", 17, 19)
+	S.block(stack, Rect2(379, 573, 1, 19), S.LINE)
+	button(stack, Rect2(382, 556, 130, 54), "exit", "게임 종료", "power", "link", "", 17, 19)
 	var deck := S.place(front, Control.new(), Rect2(w - 340., h - 105, 301, 68))
 	S.block(deck, Rect2(2, 4, 277, 55), Color("07121cc2"), 28, Color("ebca8a44"))
 	button(deck, Rect2(9, 9, 44, 44), "prev_theme", "", "left", "bare", "이전 보드", 16, 18)
@@ -222,6 +221,8 @@ func game_view(live, angle_name: String, eye: int):
 	S.caption(front, Rect2(109, 30, 157, 48), "AURUM", 29, S.GOLD, S.DISPLAY, L, 2)
 	S.block(front, Rect2(265, 44, 1, 24), S.LINE)
 	var identity = "로컬 대국" if not seat else ("호스트" if seat == 1 else "참가자")
+	if session.bot:
+		identity = "AI 대국  ·  Lv. %d" % session.bot_level
 	S.caption(front, Rect2(284, 31, 180, 48), identity, 17, S.TEXT, S.BODY)
 	if seat != 0:
 		connection_light = S.block(front, Rect2(352, 52, 8, 8), Color.WHITE, 4)
@@ -235,6 +236,7 @@ func game_view(live, angle_name: String, eye: int):
 	S.caption(hint_strip, Rect2(33, 0, 320, 42), "우클릭 드래그로 회전    ·    휠로 확대", 16, Color("c5cbd0"))
 	var side_buttons := S.place(front, Control.new(), Rect2(w - 234, h - 82, 194, 52))
 	if seat == 0:
+		button(side_buttons, Rect2(-62, 2, 47, 47), "hint", "", "hint", "circle", "힌트 보기   I", 17, 21)
 		button(side_buttons, Rect2(0, 2, 47, 47), "undo", "", "undo", "circle", "한 수 무르기   Ctrl+Z", 17, 21)
 	else:
 		button(side_buttons, Rect2(0, 2, 47, 47), "draw", "", "handshake", "circle", "무승부 제안", 17, 21)
@@ -282,6 +284,8 @@ func _draw_turn():
 		caption_text = game.result.get_slice(" · ", 0)
 	elif is_check:
 		caption_text += "   ·   체크"
+	elif session.bot == game.turn:
+		caption_text += "   ·   AI 생각 중"
 	elif seat == game.turn:
 		caption_text += "   ·   나"
 	var extent = S.STRONG.get_string_size(caption_text, C, -1, 24).x
@@ -312,6 +316,8 @@ func _player_card(signum: int, y: int):
 	var color_text = "백" if white else "흑"
 	if seat:
 		color_text += "  ·  " + ("나" if seat == signum else "상대")
+	if session.bot:
+		color_text += "  ·  " + ("AI" if session.bot == signum else "나")
 	S.caption(panel, Rect2(80, 14, 111, 28), color_text, 18, S.GOLD if active else S.GREY, S.STRONG)
 	player_clocks[signum] = S.caption(
 		panel, Rect2(79, 38, 134, 43), session.time_label(signum), 29, S.TEXT, S.STRONG, L, 1
@@ -445,7 +451,8 @@ func refresh_game():
 	_draw_log()
 	draw_offer()
 	if not seat:
-		controls.undo.disabled = session.game.records.is_empty() or replay_ply >= 0
+		controls.undo.disabled = session.game.records.size() < (2 if session.bot == 1 else 1) or replay_ply >= 0
+		controls.hint.disabled = not session.can_move() or replay_ply >= 0
 	else:
 		controls.draw.disabled = session.state != session.State.LIVE
 		connection_light.modulate = S.ROSE if session.state == session.State.LOST else S.MINT
@@ -861,3 +868,21 @@ func catalog(book):
 			26
 		)
 		tab.make_active(book.kind == i + 1)
+
+
+func computer():
+	_modal("cpu", "AI 대국", "cpu", 688, 602)
+	S.caption(pop, Rect2(38, 106, 300, 38), "난이도", 20, S.TEXT, S.STRONG)
+	var label = ["입문", "초급", "초급", "중급", "중급", "고급", "고급", "상급", "전문가", "마스터"][prefs.level - 1]
+	S.caption(
+		pop, Rect2(332, 106, 316, 38), "Lv. %02d   ·   %s" % [prefs.level, label], 19, S.GOLD, S.STRONG, R
+	)
+	_choose(158, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"], "level_", prefs.level - 1, 37, 620)
+	S.caption(pop, Rect2(38, 223, 427, 39), "내 기물", 19, S.TEXT, S.STRONG)
+	_choose(269, ["백으로 시작", "흑으로 시작", "무작위"], "color_", prefs.color, 37, 620)
+	S.caption(
+		pop, Rect2(38, 333, 530, 37), "제한 시간    ·    " + Pace.describe(prefs.duration), 19, S.TEXT, S.STRONG
+	)
+	_times(386)
+	S.caption(pop, Rect2(38, 445, 608, 32), "대국 중 I 키를 누르면 추천 수를 체스판에 표시합니다.", 17, S.GREY, S.BODY, C)
+	button(pop, Rect2(37, 505, 614, 62), "cpu_start", "대국 시작", "play", "gold", "", 21, 22)

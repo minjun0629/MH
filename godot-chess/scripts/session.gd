@@ -19,6 +19,8 @@ signal rewound
 enum State { IDLE, WAITING, LIVE, FINISHED, LOST }
 var state := State.IDLE
 var game := Rules.new()
+var bot := 0
+var bot_level := 5
 var seat := 0
 var peer: ENetMultiplayerPeer
 var remote_id := 0
@@ -84,6 +86,7 @@ func time_label(color: int) -> String:
 
 
 func close():
+	bot = 0
 	lan.stop()
 	state = State.IDLE
 	seat = 0
@@ -103,8 +106,10 @@ func close():
 	rematch = 0
 
 
-func local(duration: int):
+func local(duration: int, computer := 0, strength := 5):
 	close()
+	bot = clampi(computer, -1, 1)
+	bot_level = clampi(strength, 1, 10)
 	_begin(duration, match_id + 1)
 
 
@@ -205,7 +210,14 @@ func _begin(duration: int, id: int):
 
 
 func can_move() -> bool:
-	return state == State.LIVE and not paused and (seat == 0 or seat == game.turn)
+	return state == State.LIVE and not paused and bot != game.turn and (seat == 0 or seat == game.turn)
+
+
+func computer_move(code: String) -> bool:
+	if seat or state != State.LIVE or paused or bot != game.turn:
+		return false
+	var args := game.parse_move(code)
+	return not args.is_empty() and _commit(args[0], args[1], args[2])
 
 
 func submit(a: int, b: int, p := 5) -> bool:
@@ -277,6 +289,9 @@ func undo():
 	state = State.LIVE
 	paused = false
 	elapsed = before_moves.pop_back()
+	if bot and game.turn == bot and not game.records.is_empty():
+		game.undo()
+		elapsed = before_moves.pop_back()
 	last_tick = Time.get_ticks_msec()
 	rewound.emit()
 
@@ -287,7 +302,7 @@ func action(verb: String):
 	if seat == -1:
 		_opponent.rpc_id(1, match_id, game.moves.size(), verb)
 	else:
-		_decide(verb, game.turn if seat == 0 else 1)
+		_decide(verb, -bot if bot else (game.turn if seat == 0 else 1))
 
 
 @rpc("any_peer", "call_remote", "reliable")
