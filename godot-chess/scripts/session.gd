@@ -2,6 +2,9 @@ extends Node
 ## Only the host commits moves, decides clocks and accepts draw/rematch offers.
 ## No arbitrary nodes, methods or serialized objects travel over the network.
 const Rules = preload("res://rules.gd")
+const Challenge = preload("res://scripts/challenge.gd")
+var puzzle: Challenge
+signal missed
 const PORT = 24680
 const PROTOCOL = 4
 const Profile = preload("res://scripts/profile.gd")
@@ -92,6 +95,7 @@ func time_label(color: int) -> String:
 
 
 func close():
+	puzzle = null
 	archived = false
 	players.clear()
 	opponent = Profile.card({})
@@ -121,6 +125,20 @@ func local(duration: int, computer := 0, strength := 5):
 	bot = clampi(computer, -1, 1)
 	bot_level = clampi(strength, 1, 10)
 	_begin(duration, match_id + 1)
+
+
+func training(which := -1):
+	close()
+	puzzle = Challenge.new(which)
+	_begin(0, match_id + 1)
+
+
+func puzzle_reply():
+	if not puzzle or puzzle.side == game.turn or paused or state != State.LIVE:
+		return
+	var args = puzzle.expected()
+	if args.size() == 3:
+		_commit(args[0], args[1], args[2])
 
 
 func open_room(side: int, address: String, duration: int, expected_code := "") -> Error:
@@ -212,7 +230,7 @@ func _begin(duration: int, id: int, host: Dictionary = {}):
 	match_id = id
 	archived = false
 	save_id = Crypto.new().generate_random_bytes(12).hex_encode()
-	game = Rules.new()
+	game = puzzle.game if puzzle else Rules.new()
 	control = duration
 	seconds = Pace.base(duration)
 	elapsed = {1: 0., -1: 0.}
@@ -246,6 +264,8 @@ func restore(data: Dictionary):
 
 
 func can_move() -> bool:
+	if puzzle and puzzle.side != game.turn:
+		return false
 	return state == State.LIVE and not paused and bot != game.turn and (seat == 0 or seat == game.turn)
 
 
@@ -258,6 +278,9 @@ func computer_move(code: String) -> bool:
 
 func submit(a: int, b: int, p := 5) -> bool:
 	if not can_move():
+		return false
+	if puzzle and not puzzle.correct(a, b, p):
+		missed.emit()
 		return false
 	if seat == -1:
 		if b not in game.legal(a) or p not in [2, 3, 4, 5]:
@@ -280,6 +303,8 @@ func _commit(a: int, b: int, p: int) -> bool:
 	_tick(Time.get_ticks_msec())
 	if state != State.LIVE or not game.play(a, b, p):
 		return false
+	if puzzle:
+		puzzle.step += 1
 	before_moves.append(elapsed.duplicate())
 	elapsed[-game.turn] -= Pace.increment(control)
 	if seat == 1:
@@ -320,6 +345,8 @@ func _sync_clock(id: int, ply: int, white: float, black: float):
 
 
 func undo():
+	if puzzle:
+		return
 	if archived or seat != 0 or state not in [State.LIVE, State.FINISHED] or not game.undo():
 		return
 	state = State.LIVE
@@ -333,7 +360,7 @@ func undo():
 
 
 func action(verb: String):
-	if archived:
+	if archived or puzzle:
 		return
 	if state not in [State.LIVE, State.FINISHED]:
 		return

@@ -104,6 +104,7 @@ func _ready():
 	session.interrupted.connect(_lost)
 	session.offer_changed.connect(_offer_changed)
 	session.rewound.connect(_rewound)
+	session.missed.connect(_puzzle_miss)
 	hud_effect.layer = 70
 	add_child(hud_effect)
 	hud_effect.add_child(curtain)
@@ -170,6 +171,8 @@ func _fade_in():
 
 
 func _save_game(manual := false):
+	if session.puzzle:
+		return
 	if not journal.record(session, manual):
 		if manual or not save_warning:
 			hud.toast("대국을 저장하지 못했습니다. 저장 공간을 확인하세요.")
@@ -228,7 +231,8 @@ func _begin():
 	_clear_pointer()
 	selected = -1
 	targets = []
-	camera.start(-1 if session.seat == -1 or session.bot == 1 else 1, prefs.motion)
+	var side := -1 if session.seat == -1 or session.bot == 1 else 1
+	camera.start(session.puzzle.side if session.puzzle else side, prefs.motion)
 	studio.populate(session.game.b)
 	hud.game_view(session, camera.view_name, camera.side)
 	_show_targets()
@@ -294,7 +298,8 @@ func _submit(dest: int, p: int):
 
 
 func _played(a: int, b: int, capture: bool):
-	profile.move(session)
+	if not session.puzzle:
+		profile.move(session)
 	if session.state == session.State.LIVE:
 		_save_game()
 	_cancel_search()
@@ -327,6 +332,7 @@ func _landing(stamp: int, capture: bool, check: bool):
 		sound.hit("check", -8.)
 	if (
 		prefs.auto
+		and not session.puzzle
 		and not session.bot
 		and session.seat == 0
 		and camera.side != session.game.turn
@@ -335,7 +341,29 @@ func _landing(stamp: int, capture: bool, check: bool):
 		_change_camera("flip")
 
 
+func _puzzle_miss():
+	_clear_pointer()
+	_select(-1)
+	hud.refresh_game()
+	hud.toast("이 수로는 메이트할 수 없어요. 다른 수를 찾아보세요.")
+
+
 func _finished():
+	if session.puzzle:
+		if session.puzzle.daily:
+			profile.solve(session.puzzle.day)
+		_cancel_search()
+		_clear_pointer()
+		hud.dismiss()
+		hud.set_hidden(false)
+		hud.refresh_game()
+		var completed = session.puzzle
+		if prefs.motion:
+			await get_tree().create_timer(.63).timeout
+		if session.puzzle == completed:
+			sound.hit("victory")
+			hud.puzzle_result()
+		return
 	profile.finish(session)
 	_save_game()
 	_cancel_search()
@@ -417,7 +445,7 @@ func _offer_changed():
 
 
 func _show_report():
-	if session.state != session.State.FINISHED or session.game.records.is_empty():
+	if session.puzzle or session.state != session.State.FINISHED or session.game.records.is_empty():
 		return
 	_end_finale()
 	if report == null:
@@ -445,6 +473,8 @@ func _inspect_best():
 
 
 func _review(ply: int):
+	if session.puzzle:
+		return
 	if session.seat and session.state == session.State.LIVE:
 		return
 	_end_finale()
@@ -496,6 +526,13 @@ func _process(delta: float):
 		camera.update(delta)
 		hud.clocks()
 		if (
+			session.puzzle
+			and session.game.turn != session.puzzle.side
+			and _active_board()
+			and Time.get_ticks_msec() >= next_ai_time
+		):
+			session.puzzle_reply()
+		if (
 			session.bot
 			and session.bot == session.game.turn
 			and _active_board()
@@ -528,6 +565,8 @@ func _redraw():
 		hud.game_view(session, camera.view_name, camera.side)
 		camera.dirty = true
 	match dia:
+		"solved":
+			hud.puzzle_result()
 		"profile":
 			hud.profile_view()
 		"archive":
@@ -674,6 +713,8 @@ func _open(host: bool, room_address := "", expected_code := ""):
 
 
 func _toggle_history():
+	if session.puzzle:
+		return
 	if hud.replay_ply >= 0:
 		_review(-1)
 	hud.timeline = not hud.timeline
@@ -741,6 +782,12 @@ func _action(key: String):
 			_catalog(gallery.kind, gallery.side, not gallery.diagram)
 		"home_exit":
 			_home()
+		"puzzle":
+			session.training()
+		"puzzle_reset":
+			session.training(-1 if session.puzzle.daily else session.puzzle.index)
+		"puzzle_more":
+			session.training(session.puzzle.index + 1)
 		"profile":
 			hud.profile_view(true)
 		"profile_save":
@@ -1166,7 +1213,12 @@ func _hint():
 	if not _active_board() or session.seat or not session.can_move():
 		return
 	_clear_pointer()
-	coach.request(session.game, "hint", session.game.records.size())
+	if session.puzzle:
+		session.puzzle.hints += 1
+		_coach_reply("hint", session.game.records.size(), session.puzzle.line[session.puzzle.step], 0)
+		hud.refresh_game()
+	else:
+		coach.request(session.game, "hint", session.game.records.size())
 
 
 func _coach_reply(kind: String, ply: int, code: String, score: int):

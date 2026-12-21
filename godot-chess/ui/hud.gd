@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Challenge = preload("res://scripts/challenge.gd")
 const Profile = preload("res://scripts/profile.gd")
 const PORTRAIT = preload("res://shaders/portrait.gdshader")
 const Laurels = preload("res://ui/laurels.gd")
@@ -168,7 +169,19 @@ func title():
 	button(stack, Rect2(85, 311, 430, 66), "online", "친구와 대국", "globe", "gold", "방 코드로 함께 두기", 22, 27)
 	button(stack, Rect2(85, 389, 430, 66), "cpu", "AI 대국", "cpu", "outline", "10단계 컴퓨터 대전", 22, 27)
 	button(stack, Rect2(85, 467, 430, 66), "local", "로컬 대국", "players", "outline", "한 기기에서 두 사람", 22, 27)
-	button(stack, Rect2(85, 550, 430, 56), "archive", "대국 보관함", "archive", "regular", "이어두기와 지난 대국", 19, 22)
+	var solved := player.solved_day == Challenge.today()
+	button(
+		stack,
+		Rect2(85, 550, 209, 56),
+		"puzzle",
+		"오늘의 퍼즐",
+		"star" if solved else "puzzle",
+		"regular",
+		"완료한 퍼즐 다시 풀기" if solved else "매일 바뀌는 체크메이트 문제",
+		18,
+		22
+	)
+	button(stack, Rect2(306, 550, 209, 56), "archive", "대국 보관함", "archive", "regular", "이어두기와 지난 대국", 18, 22)
 	button(stack, Rect2(84, 620, 132, 54), "catalog", "기물 도감", "p2", "link", "3D로 기물 살펴보기", 17, 21)
 	S.block(stack, Rect2(219, 637, 1, 19), S.LINE)
 	button(stack, Rect2(222, 620, 154, 54), "guide", "플레이 방법", "book", "link", "조작법과 특수 규칙", 17, 19)
@@ -240,7 +253,9 @@ func game_view(live, angle_name: String, eye: int):
 	S.caption(front, Rect2(109, 30, 157, 48), "AURUM", 29, S.GOLD, S.DISPLAY, L, 2)
 	S.block(front, Rect2(265, 44, 1, 24), S.LINE)
 	var identity = "로컬 대국" if not seat else ("호스트" if seat == 1 else "참가자")
-	if session.archived:
+	if session.puzzle:
+		identity = "오늘의 퍼즐" if session.puzzle.daily else "퍼즐 연습"
+	elif session.archived:
 		identity = "지난 대국"
 	elif session.bot:
 		identity = "AI 대국  ·  Lv. %d" % session.bot_level
@@ -485,6 +500,9 @@ func refresh_game():
 	if scene_name != "game":
 		return
 	_draw_turn()
+	if session.puzzle:
+		_puzzle_card()
+		return
 	_draw_score()
 	_draw_log()
 	draw_offer()
@@ -752,6 +770,17 @@ func waiting(host: bool, address: String, code := ""):
 
 
 func pause_screen():
+	if session.puzzle:
+		if session.state == session.State.FINISHED:
+			puzzle_result()
+			return
+		_modal("menu", "체스 퍼즐", "puzzle", 526, 426)
+		S.caption(pop, Rect2(34, 101, 458, 49), "매일 한국 시간 자정에 새 문제가 열립니다.", 17, S.GREY, S.BODY, C)
+		button(pop, Rect2(36, 163, 454, 59), "resume", "계속 풀기", "", "gold")
+		button(pop, Rect2(36, 239, 219, 54), "puzzle_reset", "다시 풀기", "restart")
+		button(pop, Rect2(271, 239, 219, 54), "settings", "설정", "gear")
+		button(pop, Rect2(36, 319, 454, 55), "home", "메인으로", "home", "link")
+		return
 	if session.state == session.State.FINISHED:
 		outcome()
 		return
@@ -1222,3 +1251,63 @@ func profile_view(fresh := false):
 	S.block(pop, Rect2(36, 603, 856, 1), S.LINE)
 	S.caption(pop, Rect2(38, 623, 531, 51), "달성한 업적을 선택하면 칭호를 바꿀 수 있습니다.", 17, S.GREY)
 	button(pop, Rect2(626, 624, 266, 53), "profile_save", "프로필 저장", "save", "gold", "", 19, 22)
+
+
+func _puzzle_card():
+	var task = session.puzzle
+	_clear(players)
+	controls.undo.visible = false
+	controls.history.visible = false
+	if is_instance_valid(controls.get("hint")):
+		controls.hint.visible = false
+	var bg = S.block(players, Rect2(0, 14, 224, 277), Color("091622f4"), 17, S.LINE, 10)
+	var tag = "오늘의 퍼즐" if task.daily else "퍼즐 연습"
+	S.icon(bg, Rect2(21, 20, 23, 23), "puzzle", S.GOLD)
+	S.caption(bg, Rect2(55, 12, 146, 40), tag + "   %02d" % (task.index + 1), 17, S.GOLD, S.STRONG)
+	S.block(bg, Rect2(19, 64, 185, 1), S.LINE)
+	S.caption(bg, Rect2(0, 73, 224, 49), "%d수 메이트" % task.length(), 26, S.TEXT, S.STRONG, C)
+	var label = "백으로 두세요" if task.side == 1 else "흑으로 두세요"
+	if session.state == session.State.FINISHED:
+		label = "해결 완료"
+	elif task.side != session.game.turn:
+		label = "상대의 응수"
+	S.caption(bg, Rect2(0, 118, 224, 37), label, 18, S.GREY, S.BODY, C)
+	for k in task.length():
+		var span = 180. / task.length()
+		S.block(bg, Rect2(24 + k * span, 169, span - 4, 5), S.MINT if task.step > k * 2 else Color("384657"), 3)
+	if session.state == session.State.FINISHED:
+		button(bg, Rect2(20, 198, 184, 54), "puzzle_more", "다음 퍼즐", "play", "regular", "", 18)
+	else:
+		button(bg, Rect2(20, 198, 184, 54), "hint", "힌트 보기", "hint", "regular", "추천 수 보기   I", 18).disabled = not (
+			session.can_move()
+		)
+
+
+func puzzle_result():
+	var task = session.puzzle
+	_modal("solved", "퍼즐 완료", "puzzle", 570, 532)
+	var daily: bool = task.daily
+	S.icon(pop, Rect2(250, 109, 70, 70), "award" if daily else "star", S.GOLD)
+	S.caption(pop, Rect2(36, 189, 498, 57), "체크메이트!", 35, S.GOLD, S.STRONG, C)
+	S.caption(pop, Rect2(36, 249, 498, 45), task.notation(), 24, S.TEXT, S.STRONG, C)
+	S.caption(
+		pop,
+		Rect2(36, 295, 498, 42),
+		"다시 시도 %d회      ·      힌트 %d회" % [task.misses, task.hints],
+		17,
+		S.GREY,
+		S.BODY,
+		C
+	)
+	S.caption(
+		pop,
+		Rect2(36, 336, 498, 38),
+		"%d일 연속 해결   ·   내일 다시 만나요" % player.streak if daily else "오늘의 퍼즐과 별도로 연습하는 문제입니다.",
+		17,
+		S.MINT,
+		S.STRONG,
+		C
+	)
+	button(pop, Rect2(36, 393, 498, 57), "puzzle_more", "다른 퍼즐 연습하기", "", "gold")
+	button(pop, Rect2(40, 457, 245, 55), "puzzle_reset", "다시 풀기", "restart", "link", "", 18)
+	button(pop, Rect2(291, 457, 237, 55), "home", "메인으로", "home", "link", "", 18)
