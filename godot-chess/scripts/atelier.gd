@@ -538,7 +538,23 @@ func snap(i: int):
 	reflect()
 
 
-func _remove(i: int, animated: bool):
+func _topple(t: float, node: Node3D, shade: Node3D, start: Transform3D, direction: Vector3):
+	# Rotate around the rim of the foot as it tips, then slide out of the
+	# capture square. The contact shadow follows until the final dissolve.
+	var a := minf(1., t / .76)
+	var angle := 1.42 * a * a - .11 * sin(maxf(t - .76, 0.) * 13.)
+	var axis := Vector3.UP.cross(direction).normalized()
+	var pivot := direction * .29
+	var tumble := Basis(axis, angle)
+	var factor := 1. - .997 * smoothstep(.38, 1., t)
+	var origin := start.origin + direction * (.46 * sin(t * PI * .5)) + (pivot - tumble * pivot) * factor
+	node.transform = Transform3D((tumble * start.basis).scaled(Vector3.ONE * factor), origin)
+	shade.position = Vector3(origin.x, .004, origin.z)
+	shade.scale = Vector3.ONE * factor
+	frame_changed.emit()
+
+
+func _remove(i: int, animated: bool, direction := Vector3.RIGHT):
 	if not pieces.has(i):
 		return
 	var victim: Node3D = pieces[i]
@@ -547,9 +563,7 @@ func _remove(i: int, animated: bool):
 	shades.erase(i)
 	if animated:
 		var tween := victim.create_tween()
-		tween.set_parallel(true)
-		tween.tween_property(victim, "scale", Vector3.ONE * .01, .17).set_trans(Tween.TRANS_SINE)
-		tween.tween_property(shade, "scale", Vector3.ONE * .01, .17)
+		tween.tween_method(_topple.bind(victim, shade, victim.transform, direction), 0., 1., .34)
 		tween.chain().tween_callback(victim.queue_free)
 		tween.tween_callback(shade.queue_free)
 	else:
@@ -616,9 +630,9 @@ func execute(i: int, j: int, board: Array, dragging := false):
 		var target := i + signi(j - i)
 		_relocate(r, target, board[target], false)
 	if pieces.has(j):
-		_remove(j, not fast)
+		_remove(j, not fast, (square(j) - square(i)).normalized())
 	elif kind == 1 and i % 8 != j % 8:
-		_remove((i / 8) * 8 + j % 8, not fast)
+		_remove((i / 8) * 8 + j % 8, not fast, (square(j) - square(i)).normalized())
 	_relocate(i, j, board[j], dragging)
 	reflect()
 

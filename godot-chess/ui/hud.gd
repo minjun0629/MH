@@ -1,4 +1,6 @@
 extends CanvasLayer
+const Laurels = preload("res://ui/laurels.gd")
+const Graph = preload("res://ui/graph.gd")
 const Pace = preload("res://scripts/pace.gd")
 const S = preload("res://ui/style.gd")
 const Action = preload("res://ui/action.gd")
@@ -29,6 +31,12 @@ var timeline := false
 var seat := 0
 var player_clocks := {}
 var history_scroll: ScrollContainer
+var review_graph: Graph
+var review_stats: Control
+var review_focus: Control
+var review_progress: Label
+var review_source: Label
+var return_report := false
 
 
 func _ready():
@@ -417,6 +425,8 @@ func _draw_log():
 		"scroll_vertical", maxi(0, ((replay_ply if replay_ply >= 0 else count) + 1) / 2 * 37 - 188)
 	)
 	S.block(bg, Rect2(17, 292, 186, 1), S.LINE)
+	if session.state == session.State.FINISHED and not game.records.is_empty():
+		button(log_box, Rect2(0, 361, 220, 51), "report", "분석으로" if return_report else "대국 분석", "chart")
 	if replay_ply >= 0:
 		button(bg, Rect2(8, 298, 41, 43), "past", "", "left", "bare", "이전 수", 16, 19)
 		button(bg, Rect2(48, 298, 123, 43), "present", "복기 종료", "", "link", "현재 국면으로 돌아가기", 16)
@@ -777,12 +787,31 @@ func promotion():
 		)
 
 
-func outcome():
+func outcome(celebrate := false):
 	var game = session.game
-	_modal("result", "대국 종료", "crown", 548, 478)
+	_modal("result", "대국 종료", "crown", 574, 560)
 	var words = game.result.split(" · ")
-	S.caption(pop, Rect2(0, 113, 548, 63), words[0], 41, S.GOLD, S.STRONG, C)
-	S.caption(pop, Rect2(0, 183, 548, 40), " · ".join(words.slice(1)), 21, S.TEXT, S.BODY, C)
+	if game.winner:
+		var laurel := Laurels.new()
+		S.place(pop, laurel, Rect2(0, 106, 574, 108))
+		if celebrate and prefs.motion:
+			laurel.play()
+	S.caption(pop, Rect2(0, 110, 574, 63), words[0], 41, S.GOLD, S.STRONG, C)
+	S.caption(pop, Rect2(0, 175, 574, 40), " · ".join(words.slice(1)), 20, S.TEXT, S.BODY, C)
+	var stats = S.block(pop, Rect2(36, 235, 502, 89), Color("08121c"), 12, S.LINE)
+	var times := maxf(
+		0., session.elapsed[1] + session.elapsed[-1] + Pace.increment(session.control) * game.records.size()
+	)
+	var items = [
+		["전체 수", str((game.records.size() + 1) / 2)],
+		["대국 시간", "%02d:%02d" % [int(times) / 60, int(times) % 60]],
+		["잡힌 기물", str(game.taken[1].size() + game.taken[-1].size())]
+	]
+	for k in 3:
+		if k:
+			S.block(stats, Rect2(167 * k, 17, 1, 55), S.LINE)
+		S.caption(stats, Rect2(167 * k, 8, 167, 31), items[k][0], 16, S.GREY, S.BODY, C)
+		S.caption(stats, Rect2(167 * k, 35, 167, 42), items[k][1], 25, S.TEXT, S.STRONG, C)
 	var text = "다시 대국"
 	if seat:
 		if session.rematch == seat:
@@ -791,11 +820,96 @@ func outcome():
 			text = "재대국 수락"
 		else:
 			text = "재대국 요청"
-	var again = button(pop, Rect2(36, 251, 476, 61), "again", text, "", "gold", "", 21)
+	var again = button(pop, Rect2(36, 350, 502, 61), "again", text, "", "gold", "", 21)
 	again.disabled = (seat != 0 and session.rematch == seat)
-	button(pop, Rect2(36, 330, 232, 55), "review", "복기하기", "history")
-	button(pop, Rect2(280, 330, 232, 55), "home", "메인으로", "home")
-	button(pop, Rect2(66, 400, 416, 51), "back", "체스판 보기", "", "link", "", 18)
+	var report_button = button(pop, Rect2(36, 427, 244, 55), "report", "대국 분석", "chart")
+	report_button.disabled = game.records.is_empty()
+	button(pop, Rect2(294, 427, 244, 55), "review", "복기하기", "history")
+	button(pop, Rect2(82, 487, 410, 51), "home", "메인으로", "home", "link", "", 18)
+
+
+func report(data, source: String):
+	_modal("report", "대국 분석", "chart", 808, 726)
+	review_progress = S.caption(pop, Rect2(362, 22, 354, 48), "", 17, S.GOLD, S.STRONG, R)
+	review_source = S.caption(pop, Rect2(342, 101, 429, 32), "", 15, S.GREY, S.BODY, R)
+	S.caption(pop, Rect2(37, 101, 268, 32), "백의 예상 승률", 18, S.TEXT, S.STRONG)
+	for k in 3:
+		S.caption(pop, Rect2(30, 140 + 79 * k, 51, 26), ["100%", "50%", "0%"][k], 15, S.GREY, S.BODY, R)
+	review_graph = Graph.new()
+	review_graph.data = data
+	S.place(pop, review_graph, Rect2(97, 153, 670, 158))
+	review_graph.mouse_filter = Control.MOUSE_FILTER_STOP
+	review_graph.picked.connect(func(index): requested.emit("focus_%d" % index))
+	review_focus = S.place(pop, Control.new(), Rect2(36, 335, 736, 85))
+	review_stats = S.place(pop, Control.new(), Rect2(36, 438, 736, 142))
+	S.caption(
+		pop, Rect2(36, 580, 736, 40), "그래프를 눌러 한 수씩 살펴보세요. 정확도는 예상 승률의 하락 폭을 바탕으로 계산합니다.", 16, S.GREY, S.BODY, C
+	)
+	button(pop, Rect2(36, 635, 210, 55), "back_result", "대국 결과", "crown")
+	button(pop, Rect2(259, 635, 222, 55), "report_next", "다음 실수", "right")
+	button(pop, Rect2(494, 635, 278, 55), "show_best", "추천 수 보기", "hint", "gold")
+	update_report(data, source)
+
+
+func update_report(data, source: String):
+	if dialog != "report":
+		return
+	review_progress.text = (
+		"분석 완료  ·  %d수" % ((data.length + 1) / 2)
+		if data.complete()
+		else "분석 중   %d / %d" % [data.grades.size(), data.length]
+	)
+	review_source.text = source + ("   ·   기물 점수 기반 간이 분석" if source == "Aurum" else "   ·   엔진 평가 기준 추정치")
+	review_graph.queue_redraw()
+	_clear(review_focus)
+	_clear(review_stats)
+	var band = S.block(review_focus, Rect2(0, 0, 736, 85), Color("172633"), 10, S.LINE)
+	var k: int = data.cursor
+	controls.show_best.disabled = k < 0 or data.suggestions[k].length() < 4
+	controls.report_next.disabled = data.grades.size() < 2 or data.grades.max() < 2
+	if k < 0:
+		S.caption(band, Rect2(0, 10, 736, 65), "첫 번째 국면을 분석하고 있습니다.", 18, S.GOLD, S.BODY, C)
+	else:
+		var grade: int = data.grades[k]
+		var move: String = "%d%s  %s" % [k / 2 + 1, "." if k % 2 == 0 else "...", session.game.notation[k]]
+		var uci: String = data.suggestions[k]
+		var suggested: String = (
+			uci.left(2)
+			+ " → "
+			+ uci.substr(2, 2)
+			+ (" = " + uci.right(1).to_upper() if uci.length() == 5 else "")
+		)
+		S.caption(band, Rect2(64, 9, 151, 67), move, 24, S.TEXT, S.STRONG)
+		S.caption(band, Rect2(215, 9, 110, 67), data.NAMES[grade], 20, Graph.TONES[grade], S.STRONG)
+		S.caption(band, Rect2(327, 7, 154, 30), "백 예상 승률", 15, S.GREY)
+		S.caption(
+			band,
+			Rect2(327, 34, 175, 40),
+			"%.0f%% → %.0f%%" % [data.probabilities[k], data.probabilities[k + 1]],
+			20,
+			S.TEXT,
+			S.STRONG
+		)
+		S.caption(band, Rect2(519, 7, 152, 30), "추천 수", 15, S.GREY)
+		S.caption(band, Rect2(519, 34, 165, 40), suggested, 20, S.GOLD, S.STRONG)
+		button(band, Rect2(7, 16, 45, 53), "focus_%d" % (k - 1), "", "left", "bare", "이전 수").disabled = k == 0
+		button(band, Rect2(684, 16, 45, 53), "focus_%d" % (k + 1), "", "right", "bare", "다음 수").disabled = (
+			k + 1 == data.grades.size()
+		)
+	S.block(review_stats, Rect2(0, 39, 736, 1), S.LINE)
+	S.block(review_stats, Rect2(0, 89, 736, 1), Color("ffffff10"))
+	S.caption(review_stats, Rect2(111, 0, 120, 32), "정확도", 16, S.GREY, S.BODY, C)
+	for i in 5:
+		S.caption(review_stats, Rect2(249 + 96 * i, 0, 96, 32), data.NAMES[i], 16, Graph.TONES[i], S.BODY, C)
+	for side in 2:
+		var y := 44 + 50 * side
+		S.icon(review_stats, Rect2(10, y + 9, 24, 24), "crown", S.TEXT if not side else S.GREY)
+		S.caption(review_stats, Rect2(45, y, 52, 40), ["백", "흑"][side], 18, S.TEXT, S.STRONG)
+		S.caption(review_stats, Rect2(111, y, 120, 40), data.accuracy(side), 21, S.GOLD, S.STRONG, C)
+		for i in 5:
+			S.caption(
+				review_stats, Rect2(249 + 96 * i, y, 96, 40), str(data.totals[side][i]), 20, S.TEXT, S.STRONG, C
+			)
 
 
 func disconnected():

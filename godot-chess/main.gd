@@ -7,6 +7,10 @@ const Orbit = preload("res://scripts/orbit.gd")
 const Catalog = preload("res://scripts/catalog.gd")
 const Sound = preload("res://scripts/sound.gd")
 const Cache = preload("res://scripts/render_cache.gd")
+const Review = preload("res://scripts/review.gd")
+var report: Review
+var finale := false
+var last_angle := "free"
 const Coach = preload("res://scripts/coach.gd")
 var coach := Coach.new()
 var thinking_stamp := -1
@@ -153,6 +157,9 @@ func _fade_in():
 
 
 func _home():
+	_end_finale()
+	report = null
+	hud.return_report = false
 	_cancel_search()
 	motion_timer += 1
 	session.close()
@@ -170,6 +177,9 @@ func _home():
 
 
 func _begin():
+	_end_finale()
+	report = null
+	hud.return_report = false
 	_cancel_search()
 	motion_timer += 1
 	hud.dismiss()
@@ -293,14 +303,43 @@ func _finished():
 	hud.set_hidden(false)
 	hud.refresh_game()
 	if prefs.motion:
-		await get_tree().create_timer(.55).timeout
-	if stamp != motion_timer or session.state != session.State.FINISHED:
+		await get_tree().create_timer(.4).timeout
+	if stamp != motion_timer or session.state != session.State.FINISHED or hud.dialog or hud.replay_ply >= 0:
 		return
 	sound.hit("victory" if session.game.winner else "draw")
-	hud.outcome()
+	if prefs.motion and session.game.result.ends_with("체크메이트"):
+		last_angle = camera.view_name
+		finale = true
+		var king: int = session.game.b.find(-6 * session.game.winner)
+		camera.close_up(king)
+		camera.target_pitch = 28.
+		camera.target_zoom = 1.18
+		camera.target_yaw = camera._shortest(.31 + (PI if session.game.winner == 1 else 0.))
+		studio.lens.set_shader_parameter("vignette", .89)
+		studio.lens.set_shader_parameter("cinematic", 1.)
+		studio._light_selection(king)
+		hud.set_hidden(true)
+		await get_tree().create_timer(1.36).timeout
+		if not finale or stamp != motion_timer or session.state != session.State.FINISHED:
+			return
+		hud.set_hidden(false)
+	hud.outcome(true)
+
+
+func _end_finale():
+	if not finale:
+		return
+	finale = false
+	studio._light_selection(-1)
+	studio.board_shot()
+	hud.set_hidden(false)
+	_change_camera(last_angle)
 
 
 func _rewound():
+	_end_finale()
+	report = null
+	hud.return_report = false
 	_cancel_search()
 	motion_timer += 1
 	_clear_pointer()
@@ -325,16 +364,45 @@ func _lost():
 
 func _offer_changed():
 	hud.draw_offer()
-	if session.state == session.State.FINISHED and session.rematch:
+	if session.state == session.State.FINISHED and session.rematch and hud.dialog == "result":
 		hud.outcome()
 	if session.offer and session.offer != session.seat:
 		hud.set_hidden(false)
 		sound.hit("start")
 
 
+func _show_report():
+	if session.state != session.State.FINISHED or session.game.records.is_empty():
+		return
+	_end_finale()
+	if report == null:
+		report = Review.new(session.game.records.size())
+	hud.report(report, coach.engine_name)
+	if not report.complete():
+		coach.request(session.game, "analysis", report.probabilities.size())
+
+
+func _inspect_best():
+	if not report or report.cursor < 0:
+		return
+	var code := report.suggestions[report.cursor]
+	var board = Session.Rules.new()
+	for move in session.game.line(report.cursor):
+		board.play_uci(move)
+	var best = board.parse_move(code)
+	if best.is_empty():
+		hud.toast("이 국면에는 추천 수가 없습니다.")
+		return
+	hud.return_report = true
+	_review(report.cursor)
+	studio.trace(best[0], best[1], true)
+	hud.toast("추천 수     " + code.left(2) + "  →  " + code.substr(2, 2))
+
+
 func _review(ply: int):
 	if session.seat and session.state == session.State.LIVE:
 		return
+	_end_finale()
 	var game = session.game
 	hud.dismiss()
 	_clear_pointer()
@@ -437,6 +505,8 @@ func _redraw():
 			hud.promotion()
 		"result":
 			hud.outcome()
+		"report":
+			hud.report(report, coach.engine_name)
 		"lost":
 			hud.disconnected()
 		_:
@@ -475,6 +545,7 @@ func _change_camera(key: String):
 
 
 func _open_menu():
+	_end_finale()
 	_cancel_search()
 	if hud.replay_ply >= 0:
 		_review(-1)
@@ -491,6 +562,12 @@ func _resume():
 
 func _back():
 	match hud.dialog:
+		"report":
+			_cancel_search()
+			hud.outcome()
+		"result":
+			_end_finale()
+			_resume()
 		"settings", "guide":
 			if prior_dialog == "menu":
 				hud.pause_screen()
@@ -665,6 +742,20 @@ func _action(key: String):
 		"yes_resign", "yes_draw", "accept", "decline":
 			_resume()
 			session.action("draw" if key == "accept" else key.trim_prefix("yes_"))
+		"report":
+			_show_report()
+		"report_next":
+			for step in report.grades.size():
+				var target := (report.cursor + step + 1) % report.grades.size()
+				if report.grades[target] >= 2:
+					report.cursor = target
+					report.manual = true
+					break
+			hud.update_report(report, coach.engine_name)
+		"show_best":
+			_inspect_best()
+		"back_result":
+			_back()
 		"again":
 			session.action("rematch")
 		"review":
@@ -678,6 +769,12 @@ func _action(key: String):
 		_:
 			var index := int(key.get_slice("_", 1))
 			match key.get_slice("_", 0):
+				"focus":
+					if report and index >= 0 and index < report.grades.size():
+						report.cursor = index
+						report.manual = true
+						hud.update_report(report, coach.engine_name)
+					return
 				"near":
 					if index < 0 or index >= session.lan.rooms.size():
 						return
@@ -804,7 +901,10 @@ func _hover(i: int):
 
 func _key(e: InputEventKey) -> bool:
 	if e.keycode == KEY_ESCAPE:
-		if hud.dialog:
+		if finale and not hud.dialog:
+			_end_finale()
+			hud.outcome()
+		elif hud.dialog:
 			_back()
 		elif hud.scene_name == "title":
 			_action("exit")
@@ -944,7 +1044,15 @@ func _hint():
 	coach.request(session.game, "hint", session.game.records.size())
 
 
-func _coach_reply(kind: String, ply: int, code: String, _score: int):
+func _coach_reply(kind: String, ply: int, code: String, score: int):
+	if kind == "analysis":
+		if not report or hud.dialog != "report" or session.state != session.State.FINISHED:
+			return
+		if report.accept(session.game, ply, code, score):
+			hud.update_report(report, coach.engine_name)
+			if not report.complete():
+				coach.request(session.game, "analysis", ply + 1)
+		return
 	if ply != session.game.records.size() or session.seat:
 		return
 	if kind == "turn":
