@@ -20,6 +20,7 @@ var controls := {}
 var w := 1600.
 var h := 900.
 var prefs := {}
+var journal
 var scene_name := ""
 var dialog := ""
 var theme_title: Label
@@ -158,11 +159,12 @@ func title():
 	button(stack, Rect2(85, 311, 430, 66), "online", "친구와 대국", "globe", "gold", "방 코드로 함께 두기", 22, 27)
 	button(stack, Rect2(85, 389, 430, 66), "cpu", "AI 대국", "cpu", "outline", "10단계 컴퓨터 대전", 22, 27)
 	button(stack, Rect2(85, 467, 430, 66), "local", "로컬 대국", "players", "outline", "한 기기에서 두 사람", 22, 27)
-	button(stack, Rect2(84, 556, 132, 54), "catalog", "기물 도감", "p2", "link", "3D로 기물 살펴보기", 17, 21)
-	S.block(stack, Rect2(219, 573, 1, 19), S.LINE)
-	button(stack, Rect2(222, 556, 154, 54), "guide", "플레이 방법", "book", "link", "조작법과 특수 규칙", 17, 19)
-	S.block(stack, Rect2(379, 573, 1, 19), S.LINE)
-	button(stack, Rect2(382, 556, 130, 54), "exit", "게임 종료", "power", "link", "", 17, 19)
+	button(stack, Rect2(85, 550, 430, 56), "archive", "대국 보관함", "archive", "regular", "이어두기와 지난 대국", 19, 22)
+	button(stack, Rect2(84, 620, 132, 54), "catalog", "기물 도감", "p2", "link", "3D로 기물 살펴보기", 17, 21)
+	S.block(stack, Rect2(219, 637, 1, 19), S.LINE)
+	button(stack, Rect2(222, 620, 154, 54), "guide", "플레이 방법", "book", "link", "조작법과 특수 규칙", 17, 19)
+	S.block(stack, Rect2(379, 637, 1, 19), S.LINE)
+	button(stack, Rect2(382, 620, 130, 54), "exit", "게임 종료", "power", "link", "", 17, 19)
 	var deck := S.place(front, Control.new(), Rect2(w - 340., h - 105, 301, 68))
 	S.block(deck, Rect2(2, 4, 277, 55), Color("07121cc2"), 28, Color("ebca8a44"))
 	button(deck, Rect2(9, 9, 44, 44), "prev_theme", "", "left", "bare", "이전 보드", 16, 18)
@@ -229,7 +231,9 @@ func game_view(live, angle_name: String, eye: int):
 	S.caption(front, Rect2(109, 30, 157, 48), "AURUM", 29, S.GOLD, S.DISPLAY, L, 2)
 	S.block(front, Rect2(265, 44, 1, 24), S.LINE)
 	var identity = "로컬 대국" if not seat else ("호스트" if seat == 1 else "참가자")
-	if session.bot:
+	if session.archived:
+		identity = "지난 대국"
+	elif session.bot:
 		identity = "AI 대국  ·  Lv. %d" % session.bot_level
 	S.caption(front, Rect2(284, 31, 180, 48), identity, 17, S.TEXT, S.BODY)
 	if seat != 0:
@@ -461,7 +465,9 @@ func refresh_game():
 	_draw_log()
 	draw_offer()
 	if not seat:
-		controls.undo.disabled = session.game.records.size() < (2 if session.bot == 1 else 1) or replay_ply >= 0
+		controls.undo.disabled = (
+			session.archived or session.game.records.size() < (2 if session.bot == 1 else 1) or replay_ply >= 0
+		)
 		controls.hint.disabled = not session.can_move() or replay_ply >= 0
 	else:
 		controls.draw.disabled = session.state != session.State.LIVE
@@ -566,7 +572,7 @@ func guide():
 		["overhead", "빠른 조작", "C  근접     T  탑뷰     F  반전     Tab  화면 숨김     H  기보"],
 		["crown", "특수 이동", "킹을 두 칸 옮겨 캐슬링합니다. 앙파상과 승격도 가능합니다."],
 		["history", "기보와 복기", "로컬 대국이나 종료한 대국의 기보를 눌러 수를 복기합니다."],
-		["globe", "네트워크", "두 기기를 같은 망에 연결하고 호스트 IP로 참가하세요."]
+		["globe", "네트워크", "같은 Wi-Fi에서 친구가 알려 준 6자리 방 코드를 입력하세요."]
 	]
 	for i in rows.size():
 		var y = 110. + i * 68
@@ -748,7 +754,8 @@ func pause_screen():
 	if seat:
 		button(pop, Rect2(36, 373, 460, 53), "history_menu", "기보 보기", "history")
 	else:
-		button(pop, Rect2(36, 373, 460, 53), "restart", "처음부터 다시 두기", "restart")
+		button(pop, Rect2(36, 373, 222, 53), "save", "대국 저장", "save")
+		button(pop, Rect2(274, 373, 222, 53), "restart", "새로 시작", "restart")
 	S.block(pop, Rect2(36, 452, 460, 1), S.LINE)
 	button(pop, Rect2(36, 475, 460, 59), "leave", "메인으로 돌아가기", "home", "link")
 
@@ -820,6 +827,14 @@ func outcome(celebrate := false):
 			text = "재대국 수락"
 		else:
 			text = "재대국 요청"
+	if session.archived:
+		button(pop, Rect2(36, 350, 502, 61), "report", "대국 분석", "chart", "gold").disabled = (
+			game.records.is_empty()
+		)
+		button(pop, Rect2(36, 427, 244, 55), "review", "복기하기", "history")
+		button(pop, Rect2(294, 427, 244, 55), "copy_moves", "기보 복사", "copy")
+		button(pop, Rect2(82, 487, 410, 51), "home", "메인으로", "home", "link", "", 18)
+		return
 	var again = button(pop, Rect2(36, 350, 502, 61), "again", text, "", "gold", "", 21)
 	again.disabled = (seat != 0 and session.rematch == seat)
 	var report_button = button(pop, Rect2(36, 427, 244, 55), "report", "대국 분석", "chart")
@@ -1000,3 +1015,57 @@ func computer():
 	_times(386)
 	S.caption(pop, Rect2(38, 445, 608, 32), "대국 중 I 키를 누르면 추천 수를 체스판에 표시합니다.", 17, S.GREY, S.BODY, C)
 	button(pop, Rect2(37, 505, 614, 62), "cpu_start", "대국 시작", "play", "gold", "", 21, 22)
+
+
+func archive(tab: int, page: int):
+	_modal("archive", "대국 보관함", "archive", 744, 716)
+	_choose(110, ["이어두기", "지난 대국"], "shelf_", tab, 36., 678.)
+	var list: Array = journal.list_for(tab)
+	var note = "종료한 최근 20판을 복기하거나 엔진으로 분석할 수 있습니다." if tab else "로컬과 AI 대국은 매 수 자동 저장됩니다. 직접 저장한 5판도 보관합니다."
+	S.caption(pop, Rect2(36, 162, 672, 41), note, 16, S.GREY)
+	if list.is_empty():
+		S.icon(pop, Rect2(336, 304, 72, 72), "archive", S.HONEY)
+		S.caption(
+			pop,
+			Rect2(36, 398, 672, 41),
+			"아직 종료한 대국이 없습니다." if tab else "저장된 대국이 없습니다.",
+			21,
+			S.TEXT,
+			S.STRONG,
+			C
+		)
+	for i in 5:
+		var index := page * 5 + i
+		if index >= list.size():
+			break
+		var item: Dictionary = list[index]
+		var row = S.block(pop, Rect2(36, 212 + i * 81, 672, 71), Color("12212f"), 10, S.LINE)
+		var icon = "globe" if item.side else ("cpu" if item.bot else "players")
+		var mode = "친구 대국" if item.side else ("AI  ·  Lv. %d" % item.level if item.bot else "로컬 대국")
+		S.icon(row, Rect2(19, 20, 31, 31), icon, S.GOLD)
+		S.caption(
+			row, Rect2(68, 5, 255, 34), mode + "    ·    " + Pace.label(int(item.control)), 18, S.TEXT, S.STRONG
+		)
+		S.caption(
+			row, Rect2(68, 36, 288, 26), item.date + "   ·   %d수" % ((item.moves.size() + 1) / 2), 15, S.GREY
+		)
+		var detail: String = (
+			item.result.get_slice(" · ", 0)
+			if tab
+			else ("자동 저장" if index == 0 and not journal.recent.is_empty() else "직접 저장")
+		)
+		S.caption(
+			row, Rect2(359, 15, 155, 42), detail, 17, S.MINT if detail == "자동 저장" else S.GOLD, S.STRONG, C
+		)
+		button(row, Rect2(529, 12, 128, 47), "load_%d" % index, "복기" if tab else "이어두기", "", "outline", "", 17)
+	var pages := maxi(1, ceili(list.size() / 5.))
+	if pages > 1:
+		button(pop, Rect2(247, 628, 60, 54), "page_%d" % (page - 1), "", "left", "bare", "이전 페이지").disabled = (
+			page <= 0
+		)
+		S.caption(pop, Rect2(313, 628, 118, 54), "%d / %d" % [page + 1, pages], 18, S.GOLD, S.STRONG, C)
+		button(pop, Rect2(437, 628, 60, 54), "page_%d" % (page + 1), "", "right", "bare", "다음 페이지").disabled = (
+			page + 1 >= pages
+		)
+	else:
+		button(pop, Rect2(262, 628, 220, 54), "back", "돌아가기", "", "link")

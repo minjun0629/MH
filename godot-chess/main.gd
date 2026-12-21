@@ -7,6 +7,11 @@ const Orbit = preload("res://scripts/orbit.gd")
 const Catalog = preload("res://scripts/catalog.gd")
 const Sound = preload("res://scripts/sound.gd")
 const Cache = preload("res://scripts/render_cache.gd")
+const Journal = preload("res://scripts/journal.gd")
+var journal := Journal.new()
+var shelf_tab := 0
+var shelf_page := 0
+var save_warning := false
 const Review = preload("res://scripts/review.gd")
 var report: Review
 var finale := false
@@ -70,6 +75,8 @@ func _ready():
 	get_window().min_size = Vector2i(880, 550)
 	if persist:
 		_load_options()
+	journal.open("user://games.json" if persist else "")
+	hud.journal = journal
 	if Cache.needed():
 		render_cache = Cache.new()
 		render_cache.attach(self, studio)
@@ -156,7 +163,33 @@ func _fade_in():
 		)
 
 
+func _save_game(manual := false):
+	if not journal.record(session, manual):
+		if manual or not save_warning:
+			hud.toast("대국을 저장하지 못했습니다. 저장 공간을 확인하세요.")
+		save_warning = true
+	elif manual:
+		hud.toast("보관함에 대국을 저장했습니다.")
+
+
+func _load_game(index: int):
+	var list := journal.list_for(shelf_tab)
+	if index < 0 or index >= list.size():
+		return
+	var saved := Journal.unpack(list[index])
+	if saved.is_empty():
+		hud.toast("기보가 손상되어 대국을 불러올 수 없습니다.")
+		return
+	session.restore(saved)
+	if session.archived:
+		_review(session.game.records.size())
+	else:
+		hud.toast("저장한 대국을 이어서 둡니다.")
+
+
 func _home():
+	if session.state == session.State.LIVE:
+		_save_game()
 	_end_finale()
 	report = null
 	hud.return_report = false
@@ -255,6 +288,8 @@ func _submit(dest: int, p: int):
 
 
 func _played(a: int, b: int, capture: bool):
+	if session.state == session.State.LIVE:
+		_save_game()
 	_cancel_search()
 	motion_timer += 1
 	studio.execute(a, b, session.game.b, dragged_move)
@@ -294,6 +329,7 @@ func _landing(stamp: int, capture: bool, check: bool):
 
 
 func _finished():
+	_save_game()
 	_cancel_search()
 	var stamp = motion_timer
 	_clear_pointer()
@@ -337,6 +373,7 @@ func _end_finale():
 
 
 func _rewound():
+	_save_game()
 	_end_finale()
 	report = null
 	hud.return_report = false
@@ -483,6 +520,8 @@ func _redraw():
 		hud.game_view(session, camera.view_name, camera.side)
 		camera.dirty = true
 	match dia:
+		"archive":
+			hud.archive(shelf_tab, shelf_page)
 		"cpu":
 			hud.computer()
 		"settings":
@@ -649,6 +688,13 @@ func _action(key: String):
 			_catalog(gallery.kind, gallery.side, not gallery.diagram)
 		"home_exit":
 			_home()
+		"archive":
+			shelf_tab = int(journal.list_for(0).is_empty() and not journal.finished.is_empty())
+			shelf_page = 0
+			hud.archive(shelf_tab, shelf_page)
+		"save":
+			if not session.seat and session.state == session.State.LIVE:
+				_save_game(true)
 		"local":
 			session.local(prefs.duration)
 		"cpu":
@@ -769,6 +815,17 @@ func _action(key: String):
 		_:
 			var index := int(key.get_slice("_", 1))
 			match key.get_slice("_", 0):
+				"load":
+					_load_game(index)
+					return
+				"shelf", "page":
+					if key.begins_with("shelf"):
+						shelf_tab = index
+						shelf_page = 0
+					else:
+						shelf_page = index
+					hud.archive(shelf_tab, shelf_page)
+					return
 				"focus":
 					if report and index >= 0 and index < report.grades.size():
 						report.cursor = index
@@ -1079,6 +1136,8 @@ func _coach_reply(kind: String, ply: int, code: String, score: int):
 
 
 func _shutdown():
+	if session.state == session.State.LIVE:
+		_save_game()
 	session.close()
 	sound.stop_all()
 	get_tree().quit()

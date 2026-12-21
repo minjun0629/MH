@@ -27,6 +27,8 @@ var remote_id := 0
 var seconds := 0
 var control := 0
 var join_code := ""
+var save_id := ""
+var archived := false
 var elapsed := {1: 0., -1: 0.}
 var before_moves := []
 var offer := 0
@@ -86,6 +88,8 @@ func time_label(color: int) -> String:
 
 
 func close():
+	archived = false
+	save_id = ""
 	bot = 0
 	lan.stop()
 	state = State.IDLE
@@ -195,6 +199,8 @@ func _begin(duration: int, id: int):
 		return
 	lan.stop()
 	match_id = id
+	archived = false
+	save_id = Crypto.new().generate_random_bytes(12).hex_encode()
 	game = Rules.new()
 	control = duration
 	seconds = Pace.base(duration)
@@ -206,6 +212,25 @@ func _begin(duration: int, id: int):
 	offer = 0
 	rematch = 0
 	state = State.LIVE
+	started.emit()
+
+
+func restore(data: Dictionary):
+	close()
+	var item: Dictionary = data.details
+	match_id += 1
+	game = data.game
+	archived = data.done
+	save_id = item.id
+	bot = int(item.bot)
+	bot_level = int(item.level)
+	control = int(item.control)
+	seconds = Pace.base(control)
+	elapsed = {1: float(item.elapsed[0]), -1: float(item.elapsed[1])}
+	before_moves = data.snapshots
+	last_tick = Time.get_ticks_msec()
+	paused = false
+	state = State.FINISHED if archived else State.LIVE
 	started.emit()
 
 
@@ -284,7 +309,7 @@ func _sync_clock(id: int, ply: int, white: float, black: float):
 
 
 func undo():
-	if seat != 0 or state not in [State.LIVE, State.FINISHED] or not game.undo():
+	if archived or seat != 0 or state not in [State.LIVE, State.FINISHED] or not game.undo():
 		return
 	state = State.LIVE
 	paused = false
@@ -297,6 +322,8 @@ func undo():
 
 
 func action(verb: String):
+	if archived:
+		return
 	if state not in [State.LIVE, State.FINISHED]:
 		return
 	if seat == -1:
