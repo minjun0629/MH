@@ -1,4 +1,4 @@
 aa9b9f10c33a6ade220ac140abf8bdfe72aaad97a7bbd8858b0f8cbe548086de  Aurum-Chess-Windows.zip
 96b763ff2820cf2696e16413109894354abd31e3433ed803c1e5e8671ad1505a  Aurum-Chess-Linux.zip
-0f6df1cafaa13c282fd306f0cb7f1cfed3dbdbf9e532b756b9c92689cfa7390b  Aurum-Chess-Godot.zip
+ed016378f7bbe352eefd8139822a8f5b938b3fcc51e601630c584b9b07b2b18f  Aurum-Chess-Godot.zip
 fc6274dfe1c565e02cd9b28b9d6f22ff8c7c02b886e2c7d42e09d0f3e0b5626b  Aurum-Chess-Gameplay.mp4
