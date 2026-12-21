@@ -48,7 +48,7 @@ func same():
 func run():
 	host = side("White")
 	guest = side("Black")
-	verify(host.open_room(1, "", 300) == OK, "listen on UDP 24680")
+	verify(host.open_room(1, "", 303) == OK, "listen on UDP 24680")
 	verify(guest.lan.find("127.0.0.1"), "open a local discovery socket")
 	await until(
 		func():
@@ -60,7 +60,7 @@ func run():
 		quit(1)
 		return
 	var room = guest.lan.rooms[0]
-	verify(room.ip == "127.0.0.1" and room.seconds == 300, "only host IP and time control are advertised")
+	verify(room.ip == "127.0.0.1" and room.seconds == 303, "only host IP and time control are advertised")
 	verify(guest.open_room(-1, room.ip, 0) == OK, "connect")
 	await until(func(): return guest.state == Session.State.LIVE, "handshake")
 	if failed:
@@ -69,6 +69,7 @@ func run():
 	same()
 	verify(not guest.lan.socket and not host.lan.socket, "stop discovery during the game")
 	verify(host.seconds == 300 and guest.seconds == 300, "host time control")
+	verify(host.control == 303 and guest.control == 303, "Same increment")
 	verify(not guest.submit(52, 36), "black waits")
 	verify(not host.submit(12, 44), "pawn cannot jump four squares")
 	var line = [[12, 28], [52, 36], [6, 21], [57, 42], [5, 33], [48, 40], [33, 42], [51, 42], [4, 6], [62, 45]]
@@ -82,6 +83,12 @@ func run():
 			"commit " + str(move)
 		)
 		same()
+		var moved = -host.game.turn
+		verify(
+			is_equal_approx(host.elapsed[moved] + 3., host.before_moves.back()[moved]),
+			"Earn exactly one increment"
+		)
+		verify(absf(guest.elapsed[moved] - host.elapsed[moved]) < .001, "Bonus replicated")
 	verify(guest.game.notation[8] == "O-O", "castling")
 	guest.action("draw")
 	await until(func(): return host.offer == -1 and guest.offer == -1, "black offers")
@@ -99,6 +106,7 @@ func run():
 	await until(func(): return guest.state == Session.State.LIVE, "rematch starts")
 	same()
 	verify(host.game.moves.is_empty(), "fresh board")
+	verify(host.control == 303 and guest.control == 303, "Rematch keeps pace")
 	guest.action("resign")
 	await until(func(): return guest.state == Session.State.FINISHED, "guest resigns")
 	same()
@@ -126,5 +134,15 @@ func run():
 	host.close()
 	await until(func(): return guest.state == Session.State.LOST, "host leaves the room")
 	guest.close()
+	host.local(182)
+	verify(host.time_label(1) == "03:00", "Three minute base")
+	host.last_tick -= 5000
+	verify(not host.submit(12, 44) and host.elapsed[1] >= 5., "No bonus on illegal moves")
+	verify(host.submit(12, 28) and host.time_label(1) == "02:57", "Two seconds increment")
+	host.undo()
+	verify(host.time_label(1) == "02:55", "Undo removes bonus")
+	host.local(60)
+	host.last_tick -= 61000
+	verify(not host.submit(12, 28) and host.game.winner == -1, "Time loss before late submission")
 	print("Network: ", count - failed, " passed, ", failed, " failed")
 	quit(1 if failed else 0)

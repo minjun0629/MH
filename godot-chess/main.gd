@@ -594,7 +594,7 @@ func _action(key: String):
 		"yes_leave", "home":
 			_home()
 		"yes_restart":
-			session.local(session.seconds)
+			session.local(session.control)
 		"yes_resign", "yes_draw", "accept", "decline":
 			_resume()
 			session.action("draw" if key == "accept" else key.trim_prefix("yes_"))

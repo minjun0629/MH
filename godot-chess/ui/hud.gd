@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Pace = preload("res://scripts/pace.gd")
 const S = preload("res://ui/style.gd")
 const Action = preload("res://ui/action.gd")
 const FOIL = preload("res://shaders/foil.gdshader")
@@ -354,7 +355,7 @@ func _draw_score():
 	_player_card(-flip, 0)
 	_player_card(flip, 175)
 	S.icon(players, Rect2(28, 142, 19, 19), "time", S.GREY)
-	var pace = "시간 무제한" if session.seconds == 0 else "%d분 대국" % (session.seconds / 60)
+	var pace = Pace.describe(session.control)
 	S.caption(players, Rect2(58, 130, 138, 44), pace, 16, S.GREY, S.BODY, L)
 
 
@@ -518,14 +519,7 @@ func _choose(y: float, labels: Array, prefix: String, index: int, x: float, widt
 
 
 func _times(y: float):
-	_choose(
-		y,
-		["무제한", "3분", "5분", "10분", "15분"],
-		"limit_",
-		[0, 180, 300, 600, 900].find(prefs.duration),
-		37,
-		pop.size.x - 68.
-	)
+	_choose(y, Pace.LABELS, "limit_", Pace.IDS.find(prefs.duration), 37., pop.size.x - 68.)
 
 
 func options():
@@ -647,7 +641,7 @@ func browse(lan):
 		S.caption(body, Rect2(0, 108, 468, 63), detail, 17, S.GREY, S.BODY, C)
 	for n in total:
 		var room = lan.rooms[n]
-		var pace = "무제한" if room.seconds == 0 else "%d분" % (room.seconds / 60)
+		var pace = Pace.describe(room.seconds)
 		button(
 			body,
 			Rect2(1, n * 57 + 1, 458, 51),

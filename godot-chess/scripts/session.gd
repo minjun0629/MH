@@ -3,8 +3,9 @@ extends Node
 ## No arbitrary nodes, methods or serialized objects travel over the network.
 const Rules = preload("res://rules.gd")
 const PORT = 24680
-const PROTOCOL = 2
-const TIMES = [0, 180, 300, 600, 900]
+const PROTOCOL = 3
+const Pace = preload("res://scripts/pace.gd")
+const TIMES = Pace.IDS
 const Rooms = preload("res://scripts/rooms.gd")
 var lan := Rooms.new(PROTOCOL, TIMES)
 signal started
@@ -22,6 +23,7 @@ var seat := 0
 var peer: ENetMultiplayerPeer
 var remote_id := 0
 var seconds := 0
+var control := 0
 var elapsed := {1: 0., -1: 0.}
 var before_moves := []
 var offer := 0
@@ -43,7 +45,7 @@ func _ready():
 func _process(_dt: float):
 	var now := Time.get_ticks_msec()
 	if state == State.WAITING and seat == 1:
-		lan.answer(seconds)
+		lan.answer(control)
 	if state == State.WAITING and seat == -1 and now - wait_started > 12000:
 		_failed()
 	if state != State.LIVE:
@@ -116,7 +118,8 @@ func open_room(side: int, address: String, duration: int) -> Error:
 	if err != OK:
 		peer = null
 		return err
-	seconds = duration
+	control = duration
+	seconds = Pace.base(duration)
 	seat = side
 	state = State.WAITING
 	wait_started = Time.get_ticks_msec()
@@ -175,8 +178,8 @@ func _ready_for_game(version: int):
 func _start_both():
 	var id := match_id + 1
 	if seat == 1:
-		_begin.rpc_id(remote_id, seconds, id)
-	_begin(seconds, id)
+		_begin.rpc_id(remote_id, control, id)
+	_begin(control, id)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -186,7 +189,8 @@ func _begin(duration: int, id: int):
 	lan.stop()
 	match_id = id
 	game = Rules.new()
-	seconds = duration
+	control = duration
+	seconds = Pace.base(duration)
 	elapsed = {1: 0., -1: 0.}
 	last_tick = Time.get_ticks_msec()
 	last_sent = last_tick
@@ -227,6 +231,7 @@ func _commit(a: int, b: int, p: int) -> bool:
 	if state != State.LIVE or not game.play(a, b, p):
 		return false
 	before_moves.append(elapsed.duplicate())
+	elapsed[-game.turn] -= Pace.increment(control)
 	if seat == 1:
 		_accepted.rpc_id(remote_id, match_id, game.moves.size() - 1, a, b, p, elapsed[1], elapsed[-1])
 	_after_move(a, b)
