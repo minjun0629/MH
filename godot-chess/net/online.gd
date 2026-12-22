@@ -199,7 +199,8 @@ func _state(data: Dictionary):
 			return
 	if data.phase == "end" and data.ranked and data.side != 2 and not scored:
 		scored = true
-		_rating(data.white.rating if data.side == 1 else data.black.rating, server_played + 1)
+		var played: int = data.get("played", server_played + 1)
+		_rating(data.white.rating if data.side == 1 else data.black.rating, played)
 
 
 func _clock(data: Dictionary):

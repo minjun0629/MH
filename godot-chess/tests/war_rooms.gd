@@ -165,9 +165,19 @@ func run():
 	await wait_until(func(): return black.session.offer == 1, "draw request")
 	click(black, "decline")
 	await wait_until(func(): return white.session.offer == 0, "declined")
+	# On a desktop client the reconnection welcome already contains the
+	# completed game's rating. Receiving its result must not count it twice.
+	var client = white.online.link
+	client.path = "user://test-reconnect-%d.json" % Time.get_ticks_usec()
+	client.credentials[client.url] = client.hello.token
+	client.ws.close()
+	await wait_until(func(): return client.returning and black.online.notice != "", "ranked disconnect")
+	client.next_attempt = Time.get_ticks_msec() + 10000
 	click(black, "menu")
 	click(black, "resign")
 	click(black, "yes_resign")
+	await wait_until(func(): return black.hud.dialog == "result", "match ended during reconnect")
+	client.next_attempt = 0
 	await wait_until(
 		func():
 			return (

@@ -347,6 +347,10 @@ func _valid(msg: Dictionary) -> bool:
 		if not Store.integer(msg.get(entry[0]), entry[1], entry[2]):
 			return false
 		msg[entry[0]] = int(msg[entry[0]])
+	if msg.has("played"):
+		if not Store.integer(msg.played, 0, 1000000):
+			return false
+		msg.played = int(msg.played)
 	if msg.side == 0 or not Store.bounded_text(msg.get("result"), 48) or not _clock_ok(msg.get("clock")):
 		return false
 	if msg.kind == "war":

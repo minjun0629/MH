@@ -134,6 +134,7 @@ func run():
 	verify(white.active.phase == "end" and white.active.winner == -1, "mate")
 	verify(white.active.clock[0] < 0 and black.active.clock[1] < 0, "increments")
 	verify(white.active.delta == -16 and black.active.delta == 16, "rating")
+	verify(white.active.get("played") == 1 and black.active.get("played") == 1, "authoritative count")
 	white.event("sync")
 	white.event("leaders")
 	await until(func(): return leaders.size() == 2, "leaders")

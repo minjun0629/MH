@@ -325,7 +325,11 @@ func _publish(room: Room):
 	if room.phase == "end" and room.ranked and not room.scores_applied:
 		_rate(room)
 	for id in room.recipients():
-		_to(id, room.packet(id))
+		var state := room.packet(id)
+		if room.phase == "end" and room.ranked and state.side != 2 and id in ranks:
+			# Reconnecting players can already have this result in their welcome.
+			state.played = ranks[id].played
+		_to(id, state)
 
 
 func _rate(room: Room):
