@@ -21,15 +21,12 @@ void fragment(){
 	float octagon=max(dist,(v.x+v.y)*.544);
 	vec3 stone=texture(granite,p.xz*.243+fract(cell*vec2(.471,.653))).rgb;
 	float vein=texture(granite,p.zx*.72+stone.b*.04).r;
-	float gold=1.-smoothstep(.003,.0105,abs(octagon-.416));
-	float corners=smoothstep(.644,.795,v.x+v.y);
-	float large=1.-smoothstep(.008,.016,abs(octagon-.459));
-	float knot=abs(v.x-.359)+abs(v.y-.359);
-	float gem=1.-smoothstep(.024,.034,knot);
+	float bevel=1.-smoothstep(.006,.017,abs(octagon-.467));
+	float etch=1.-smoothstep(.005,.015,abs(octagon-.431));
 	float fall=1.-smoothstep(.403,.495,dist);
 	vec3 color=mix(dark,pale,light)*(.72+.45*stone.r+.14*stone.b);
 	color += .07*(vein-.47)+.075*(stone.r-.41);
-	color = mix(color,gild,clamp(gold*(.15+corners*.85)+large*corners*.82+gem*.88,0.,1.));
+	color=mix(color,gild,.22*bevel+.055*etch);
 	color *= .88+.12*fall;
 	vec3 n=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
 	vec3 eye=normalize(mat3(INV_VIEW_MATRIX)*VIEW);
@@ -41,7 +38,7 @@ void fragment(){
 	vec4 mirror = texture(reflection,sample_pos);
 	color=mix(color,mirror.rgb,upper*mirror.a*(.109+.48*sheen)*polished);
 	ALBEDO=color;
-	EMISSION=color*(.68+.125*light) + upper * (vec3(.115,.154,.185)*sheen+edge_tint*gem*.18);
+	EMISSION=color*(.68+.125*light) + upper * (vec3(.115,.154,.185)*sheen+edge_tint*bevel*.038);
 	ROUGHNESS=.31+.13*stone.b;
 }
 void light(){

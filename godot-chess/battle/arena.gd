@@ -184,7 +184,7 @@ func _platform():
 			w.box(footing, edge, Vector3(.985, .23, .218), rim)
 			w.box(footing, edge + Vector3(0, .073, .12 * side), Vector3(.985, .037, .04), trim)
 			if n % 2 == 0:
-				w.box(footing, edge + Vector3(0, .124, 0.), Vector3(.105, .015, .105), trim).rotation.y = .785
+				w.box(footing, edge + Vector3(0, .124, 0.), Vector3(.32, .015, .042), trim)
 		for other in [-1, 1]:
 			_bastion(footing, Vector3(4.982 * side, 0, 4.905 * other))
 		for k in 5:
@@ -263,15 +263,33 @@ func _shrine(i: int, p: Vector3):
 	energy.bottom_radius = .36
 	energy.height = 1.43
 	w.solid(parent, energy, beam, Vector3.UP * .725)
-	var relic := _node(parent, Vector3.UP * .55)
-	var gem := _lit(SEAL[0])
-	w.turned(relic, Vector3.ZERO, [0., -.206, .129, -.034, .132, .038, 0., .221], gem, 5)
+	var relic := _node(parent,Vector3.UP*.47)
+	relic.rotation.x=.38
+	# A tiny real crown. The scalloped rim narrows at the base, flares
+	# outwards and carries a pearl on each of the five high points.
+	var gold=w.surface("ffd26c",.77,.14)
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var old:=PackedVector3Array()
 	for k in 4:
-		var q = k * PI / 2.
-		var edge = Vector3(.172 * cos(q), 0, .172 * sin(q))
-		w.bar(relic, Vector3.UP * .257, edge, .028, trim)
-		w.bar(relic, -Vector3.UP * .257, edge, .028, trim)
-	aura(relic, Vector3.ZERO, SEAL[0], 1.32, .74)
+		var ring:=PackedVector3Array()
+		for j in 60:
+			var angle:=TAU*j/60.
+			var crest:=pow((1.+cos(5.*angle))*.5,2.2)
+			var r:float=[.162,.192+.061*crest,.166+.061*crest,.136][k]
+			var y:float=-.107 if k in [0,3] else .014+.153*crest
+			ring.append(Vector3(cos(angle)*r,y,sin(angle)*r))
+		if k:
+			st.set_smooth_group(k)
+			w._connect(st,old,ring)
+		old=ring
+	w.solid(relic,w._build(st),gold)
+	w.ring(relic,Vector3.DOWN*.089,.169,.021,gold,40)
+	w.turned(relic,Vector3.ZERO,[.142,-.11,.144,-.066,.134,.016,.103,.039,0.,.066],amber,24)
+	for k in 5:
+		var a:=k*TAU/5.
+		w.sphere(relic,Vector3(.239*cos(a),.156,.239*sin(a)),Vector3.ONE*.037,amber)
+	aura(relic, Vector3.ZERO, SEAL[0], 1.35, .45)
 	seals[i] = [relic, ink, beam]
 
 
@@ -511,5 +529,6 @@ func _process(delta: float):
 		data[0].position.y = data[1] + .269 * sin(age * .53 + data[2] * 3.)
 	for i in seals:
 		var gem: Node3D = seals[i][0]
-		gem.rotation.y = age * .91 + i
+		gem.rotation.y = age * .61 + i
+		gem.rotation.x = .37 + .06*sin(age+i)
 		gem.position.y = .493 + sin(age * 2.27 + i) * .089

@@ -24,10 +24,18 @@ def slab(label, profile, front, back, surface, bevel_size=.004):
 
 
 def jewel(x,y,z,w,h,surf=LIGHT):
-    poly = [(x,z+h),(x-w,z),(x,z-h),(x+w,z)]
-    slab("Setting",poly,y-.008,y+.012,BRASS,.002)
-    poly2=[(x+(px-x)*.66,z+(pz-z)*.7) for px,pz in poly]
-    slab("Gem",poly2,y-.018,y+.003,surf,.0015)
+    # Oval cabochon with a raised chased border and sculpted laurel sprays.
+    h = min(h, w*1.24)
+    ellipsoid((x,y,z), (w,.024,h), BRASS, n=28, steps=12)
+    ellipsoid((x,y-.013,z), (w*.815,.022,h*.812), INK, n=24, steps=12)
+    ellipsoid((x,y-.018,z), (w*.687,.025,h*.669), surf, n=22, steps=12)
+    if w>=.06:
+        for s in [-1,1]:
+            for i in range(4):
+                a=.22+i*.33
+                xx=x+s*w*(.37+sin(a)*.89)
+                zz=z+h*(.76-cos(a)*1.76)
+                ellipsoid((xx,y-.002,zz), (w*.149,.010,h*.35),BRASS,rot=s*(.91-a*1.25),n=10,steps=6)
 
 
 def ringlet(radius):

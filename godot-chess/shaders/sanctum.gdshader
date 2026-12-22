@@ -11,13 +11,12 @@ void fragment(){
 	float r=length(p)*2.;
 	float glow=0.;
 	if(mode==0){
-		float band=1.-smoothstep(.008,.026,abs(r-.652));
-		float arcs=1.-smoothstep(.007,.019,abs(r-.753));
-		float scale=cos(a*4.+t*1.45);
-		float dart=1.-smoothstep(.008,.026,abs(r-.824+pow(abs(sin(a*2.)),.65)*.15));
-		float core=1.-smoothstep(.0,.065,abs(abs(p.x)+abs(p.y)-.144));
-		float star=.88*smoothstep(.817,.982,cos(a*8.-t*.37))*smoothstep(.67,.74,r)*(1.-smoothstep(.78,.89,r));
-		glow=.49*exp(-abs(r-.662)*8.)+band*.85+arcs*smoothstep(-.5,.03,scale)+star+dart*smoothstep(.939,.98,cos(a*4.))*1.1+core*.95+.165*(1.-r);
+		float band=1.-smoothstep(.018,.038,abs(r-.625));
+		float outer=1.-smoothstep(.005,.021,abs(r-.752));
+		float wave=.67+.33*cos(3.*a-t*.83);
+		float engraved= (1.-smoothstep(.01,.024,abs(r-.702))) * smoothstep(-.41,.52,cos(3.*a+t*.66));
+		float center=exp(-r*r*10.);
+		glow=.24*exp(-abs(r-.64)*9.)+.3*band+.62*outer*wave+.34*engraved+.53*center;
 	}else if(mode==1){
 		float stripe=pow(max(.0,sin(UV.x*TAU*14.+t*.4)),8.);
 		float shimmer=pow(max(.0,sin(t*2.7+UV.y*3.64+sin(UV.x*TAU*5.))),4.);

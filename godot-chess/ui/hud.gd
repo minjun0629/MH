@@ -163,7 +163,7 @@ func title():
 		front,
 		Rect2(w - 326, h - 174, 273, 55),
 		"war_title",
-		"왕관 전쟁으로",
+		"왕좌의 결투으로",
 		"blades",
 		"outline",
 		"새 전술 게임으로 돌아가기",
@@ -653,7 +653,7 @@ func options():
 		0:
 			S.caption(pop, Rect2(39, 183, 222, 47), "그래픽 품질", 19, S.TEXT, S.STRONG)
 			_choose(183, ["기본", "높음"], "gfx_", int(prefs.high), 352., 299.)
-			S.caption(pop, Rect2(39, 247, 605, 38), "왕관 전쟁   ·   부대 외형", 18, S.GOLD, S.STRONG)
+			S.caption(pop, Rect2(39, 247, 605, 38), "왕좌의 결투   ·   부대 외형", 18, S.GOLD, S.STRONG)
 			_choose(292, Armory.SETS, "army_", prefs.army, 37., 614.)
 			S.caption(pop, Rect2(39, 357, 605, 38), "클래식 체스   ·   기물", 18, S.GOLD, S.STRONG)
 			_choose(400, Armory.SETS, "skin_", prefs.skin, 37., 614.)

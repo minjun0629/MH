@@ -11,9 +11,11 @@ const BLUE = Color("76e8e2")
 const RED = Color("ff8b75")
 const INK = Color("07111ced")
 const TEAM = {1: BLUE, -1: RED}
-const NAMES = {1: "청명 기사단", -1: "홍련 기사단"}
-const SYMBOL = ["peak", "spruce", "flame"]
-const STORY = ["다리 양쪽으로 부대를 보내 중앙 거점을 확보하세요.", "눈 덮인 협로를 뛰어넘어 적의 측면을 공격하세요.", "중앙의 바위 뒤에서 원거리 기술을 활용하세요."]
+const NAMES = {1: "여명 기사단", -1: "적월 기사단"}
+const SYMBOL = ["rampart", "snow", "volcano"]
+const STORY = [
+	"세 거점이 나란히 있습니다. 어느 쪽을 먼저 노릴까요?", "가운데 길이 끊겨 있습니다. 기사로 틈을 뛰어넘으세요.", "바위 사이 좁은 길에 적이 모이면 유성우를 써 보세요."
+]
 var h
 var model: Duel
 var health: Health
@@ -58,18 +60,18 @@ func title():
 	h._profile_chip()
 	h._top_controls(false)
 	var slab := S.place(f, Control.new(), Rect2(x, y, 600, 692))
-	S.icon(slab, Rect2(221, 0, 158, 130), "citadel", S.GOLD)
+	S.icon(slab, Rect2(239, -5, 122, 114), "citadel", S.GOLD)
 	title_name = S.caption(slab, Rect2(1, 93, 600, 136), "AURUM", 109, S.TEXT, S.DISPLAY, C, 6)
 	var gleam := ShaderMaterial.new()
 	gleam.shader = h.FOIL
 	gleam.set_shader_parameter("bounds", Vector2(16, 126))
 	title_name.material = gleam
-	S.caption(slab, Rect2(3, 225, 600, 46), "왕관 전쟁", 29, S.GOLD, S.STRONG, C, 9)
+	S.caption(slab, Rect2(3, 225, 600, 46), "왕좌의 결투", 29, S.GOLD, S.STRONG, C, 9)
 	for signum in [-1, 1]:
 		var edge = 300 + signum * 112
 		S.block(slab, Rect2(edge if signum == 1 else edge - 103, 247, 103, 1), Color("ebc58688"))
-		S.diamond(slab, Vector2(edge, 247), 5.)
-	h.button(slab, Rect2(79, 300, 442, 72), "war_solo", "전장 출격", "blades", "gold", "세 전장을 정복하세요", 24, 30)
+		S.block(slab, Rect2(edge - 2, 245, 5, 5), S.GOLD, 3)
+	h.button(slab, Rect2(79, 300, 442, 72), "war_solo", "원정 시작", "blades", "gold", "세 전장을 정복하세요", 24, 30)
 	h.button(slab, Rect2(79, 386, 442, 65), "war_friends", "친구와 대전", "globe", "outline", "방 코드로 함께 플레이", 22, 26)
 	h.button(
 		slab, Rect2(79, 463, 442, 65), "classic", "클래식 체스", "p2", "outline", "기본 체스, 오늘의 퍼즐, 기보 분석", 22, 26
@@ -95,9 +97,9 @@ func title():
 	if not model.latest.is_empty():
 		h.button(info, Rect2(87, 11, 255, 50), "war_review", "지난 전투 다시보기", "history", "regular", "", 17, 20)
 	else:
-		S.caption(info, Rect2(0, 14, 295, 36), "청명 기사단", 22, S.TEXT, S.STRONG, R)
-		S.caption(info, Rect2(0, 46, 295, 26), "SKY  CITADEL", 14, S.GOLD, S.DISPLAY, R, 3)
-		S.icon(info, Rect2(303, 15, 52, 55), "ward", S.GOLD)
+		S.caption(info, Rect2(0, 14, 295, 36), "여명 기사단", 22, S.TEXT, S.STRONG, R)
+		S.caption(info, Rect2(0, 46, 295, 26), "ORDER OF DAWN", 14, S.GOLD, S.DISPLAY, R, 3)
+		S.icon(info, Rect2(303, 15, 52, 55), "dawn", S.GOLD)
 
 
 func deploy():
@@ -117,7 +119,7 @@ func deploy():
 	parent.mouse_filter = Control.MOUSE_FILTER_STOP
 	h.pop = parent
 	S.icon(parent, Rect2(31, 28, 34, 34), "blades", S.GOLD)
-	S.caption(parent, Rect2(82, 17, 371, 54), "전장 출격", 27, S.TEXT, S.STRONG)
+	S.caption(parent, Rect2(82, 17, 371, 54), "원정 시작", 27, S.TEXT, S.STRONG)
 	h.button(parent, Rect2(470, 22, 51, 47), "back", "", "close", "bare", "메인으로", 16, 21)
 	h._choose(86, ["AI 원정", "한 기기 2인"], "war_style_", mode_select, 32, 490)
 	for k in 3:
@@ -136,7 +138,8 @@ func deploy():
 					"star",
 					S.GOLD if star < model.stars[k] else Color("44515e")
 				)
-		S.diamond(row, Vector2(463, 35), 7., S.GOLD if map_id == k else Color("394551"))
+		if map_id == k:
+			S.icon(row, Rect2(453, 26, 18, 18), "check", S.GOLD)
 	S.caption(parent, Rect2(32, 399, 484, 42), STORY[map_id], 17, S.GREY, S.BODY, C)
 	S.block(parent, Rect2(32, 460, 484, 1), S.LINE)
 	if mode_select == 0:
@@ -144,7 +147,7 @@ func deploy():
 		h._choose(526, Duel.LEVELS, "war_level_", rank_select, 32, 490)
 	else:
 		S.caption(parent, Rect2(32, 477, 484, 41), "한 기기에서 번갈아 지휘합니다.", 19, S.GOLD, S.STRONG, C)
-		S.caption(parent, Rect2(32, 526, 484, 42), "청명 기사단이 먼저 명령 한 번으로 시작합니다.", 17, S.GREY, S.BODY, C)
+		S.caption(parent, Rect2(32, 526, 484, 42), "여명 기사단이 먼저 명령 한 번으로 시작합니다.", 17, S.GREY, S.BODY, C)
 	h.button(parent, Rect2(32, 614, 484, 65), "war_march", "전투 시작", "blades", "gold", "", 21, 26)
 	var flag := S.block(h.overlay, Rect2(h.w - 382, h.h - 110, 335, 70), INK, 15, S.LINE)
 	S.icon(flag, Rect2(18, 16, 36, 36), SYMBOL[map_id], S.GOLD)
@@ -159,7 +162,7 @@ func guide():
 		[
 			["crown", "거점 점수 7점", "턴을 마칠 때 아군이 올라선 황금 거점마다 1점을 얻습니다."],
 			["blades", "군주 격파", "상대 군주의 체력을 0으로 만들면 즉시 승리합니다."],
-			["seals", "중립 거점 3개", "빛나는 결정을 점령하세요. 이탈하면 그 자리는 다시 중립입니다."],
+			["seals", "중립 거점 3개", "황금 왕관이 뜬 칸에 올라서세요. 기물이 이탈하면 중립으로 돌아갑니다."],
 			["time", "최대 50턴", "50번째 턴이 끝나면 점수가 높은 쪽이 이깁니다. 동점은 무승부입니다."]
 		],
 		[
@@ -340,7 +343,7 @@ func update(selected: int, skill: bool, busy: bool):
 			name = model.players[team].name
 		elif model.mode == Duel.Mode.SOLO and team == -1:
 			name = "AI  ·  " + Duel.LEVELS[model.level]
-		S.icon(banner, Rect2(offset, 15, 39, 42), "ward" if team == 1 else "flame", color)
+		S.icon(banner, Rect2(offset, 15, 39, 42), "dawn" if team == 1 else "eclipse", color)
 		var label := S.caption(
 			banner, Rect2(offset + 52, 6, 177, 31), name, 17, S.TEXT if team == turn else S.GREY, S.STRONG
 		)
@@ -351,18 +354,18 @@ func update(selected: int, skill: bool, busy: bool):
 			var hot: bool = mark < g.score[team]
 			S.block(banner, Rect2(offset + 52 + mark * 32, 42, 29, 6), color if hot else Color("364252"), 3)
 		for gem in 5:
-			S.diamond(
+			S.block(
 				banner,
-				Vector2(offset + 58 + gem * 16, 62),
-				7.,
-				Color("a4c3ff") if gem < g.mana[team] else Color("334258")
+				Rect2(offset + 53 + gem * 16, 58, 9, 9),
+				Color("a4c3ff") if gem < g.mana[team] else Color("334258"),
+				5
 			)
 		S.caption(
 			banner, Rect2(offset + 150, 49, 126, 23), "거점   +%d" % g.occupying(team), 14, S.GOLD, S.BODY, R
 		)
 	var center := S.block(banner, Rect2(318, 0, 182, 77), Color(TEAM[turn], .085), 15, Color(TEAM[turn], .38))
 	S.caption(center, Rect2(0, 5, 182, 29), "%02d 턴" % g.round_id, 15, S.GREY, S.STRONG, C)
-	var active = "청명" if turn > 0 else "홍련"
+	var active = "여명" if turn > 0 else "적월"
 	if model.mode == Duel.Mode.SOLO:
 		active = "내 차례" if turn == model.side else "AI 차례"
 	elif model.mode == Duel.Mode.ONLINE and model.side != 2:
@@ -439,7 +442,7 @@ func _order_card(selected: int, skill: bool, busy: bool):
 	S.caption(box, Rect2(52, 12, 102, 42), "남은 명령", 17, S.TEXT, S.STRONG)
 	for i in 2:
 		var chip = S.block(box, Rect2(165 + i * 33, 20, 23, 23), Color(S.GOLD, .094), 6, S.LINE)
-		S.diamond(chip, Vector2(11.5, 11.5), 10., S.GOLD if i < g.ap else Color("3e4c5b"))
+		S.block(chip, Rect2(6, 6, 11, 11), S.GOLD if i < g.ap else Color("3e4c5b"), 6)
 	S.block(box, Rect2(18, 61, 212, 1), S.LINE)
 	if not current:
 		S.icon(box, Rect2(20, 80, 32, 34), "seals", S.GOLD)
@@ -542,7 +545,7 @@ func outcome():
 	S.caption(plate, Rect2(418, 8, 115, 34), "기술", 16, S.GREY, S.BODY, C)
 	for team in [1, -1]:
 		var y := 43 if team == 1 else 97
-		S.icon(plate, Rect2(19, y + 10, 25, 25), "ward" if team == 1 else "flame", TEAM[team])
+		S.icon(plate, Rect2(19, y + 10, 25, 25), "dawn" if team == 1 else "eclipse", TEAM[team])
 		S.caption(plate, Rect2(52, y, 125, 45), NAMES[team], 18, TEAM[team], S.STRONG)
 		var stats = [g.score[team], g.kills[team], g.casts[team]]
 		for j in 3:
