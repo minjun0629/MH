@@ -128,12 +128,9 @@ func _process(_dt: float):
 		return
 	ws.poll()
 	var state := ws.get_ready_state()
-	if state == WebSocketPeer.STATE_CLOSED or (not authenticated and now - began > 10000):
-		_interrupted()
-		return
-	if state != WebSocketPeer.STATE_OPEN:
-		return
-	if not live:
+	# A final game state and a clean close can arrive in the same poll.
+	# Drain the application messages before acting on the close frame.
+	if state == WebSocketPeer.STATE_OPEN and not live:
 		live = true
 		_send(hello)
 	while ws and ws.get_available_packet_count() > 0:
@@ -146,6 +143,8 @@ func _process(_dt: float):
 			_fail("서버 응답이 올바르지 않습니다.")
 			return
 		_receive(parsed.data)
+	if ws and (state == WebSocketPeer.STATE_CLOSED or (not authenticated and now - began > 10000)):
+		_interrupted()
 
 
 func _interrupted():

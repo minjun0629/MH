@@ -53,7 +53,7 @@ func answer(state: Dictionary):
 		return
 	var now := Time.get_ticks_msec()
 	var tag := PREFIX + String(state.kind) + "/"
-	var expected := tag + ("join/" if state.phase == "wait" else "watch/") + state.code
+	var expected: String = tag + ("join/" if state.phase == "wait" else "watch/") + state.code
 	var automatic = tag + "quick/" + str(state.map) if state.quick and state.phase == "wait" else ""
 	for k in mini(16, socket.get_available_packet_count()):
 		var data := socket.get_packet()

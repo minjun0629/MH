@@ -76,7 +76,7 @@ func _process(_delta: float):
 		var socket := server.take_connection()
 		if not socket:
 			break
-		if peers.size() >= CAPACITY:
+		if peers.size() >= CAPACITY or (host_key and not Rooms.local_ipv4(socket.get_connected_host())):
 			socket.disconnect_from_host()
 			continue
 		socket.set_no_delay(true)
@@ -153,6 +153,7 @@ func _send(peer: Dictionary, body: Dictionary):
 	if peer.ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		if peer.ws.send_text(JSON.stringify(body)) != OK:
 			peer.ws.close(1011, "Slow client")
+		peer.ws.poll()
 
 
 func _to(id: String, body: Dictionary):

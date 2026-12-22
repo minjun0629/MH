@@ -27,6 +27,7 @@ var watch_count := 0
 var ranked := false
 var rating_change := 0
 var rematch := 0
+var can_again := true
 
 
 func open(filename: String):
@@ -78,6 +79,7 @@ func begin(location: int, style: Mode, strength: int):
 		ranked = false
 		rating_change = 0
 		rematch = 0
+		can_again = true
 
 
 func resume_match() -> bool:
@@ -102,6 +104,7 @@ func review(data: Dictionary, step: int) -> bool:
 	active = true
 	stage = game.stage
 	mode = Mode.REPLAY
+	players.clear()
 	side = 2
 	replay_line = data.line.duplicate(true)
 	replay_step = index

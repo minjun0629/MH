@@ -185,7 +185,7 @@ func title():
 		var edge = 300 + signum * 104
 		var start = edge if signum == 1 else edge - 109
 		S.block(stack, Rect2(start, 258, 109, 1), Color("ebc58691"))
-		S.diamond(stack, Vector2(edge, 258), 5.)
+		S.block(stack, Rect2(edge - 2, 256, 5, 5), S.GOLD, 3)
 	button(stack, Rect2(85, 311, 430, 66), "online", "친구와 대국", "globe", "gold", "방 코드로 함께 두기", 22, 27)
 	button(stack, Rect2(85, 389, 430, 66), "cpu", "AI 대국", "cpu", "outline", "10단계 컴퓨터 대전", 22, 27)
 	button(stack, Rect2(85, 467, 430, 66), "local", "로컬 대국", "players", "outline", "한 기기에서 두 사람", 22, 27)
@@ -279,9 +279,13 @@ func game_view(live, angle_name: String, eye: int):
 		identity = "지난 대국"
 	elif session.bot:
 		identity = "AI 대국  ·  Lv. %d" % session.bot_level
+	if session.wire:
+		identity = ("관전  " if seat == 2 else "방  ") + session.join_code
 	S.caption(front, Rect2(284, 31, 180, 48), identity, 17, S.TEXT, S.BODY)
 	if seat != 0:
-		connection_light = S.block(front, Rect2(352, 52, 8, 8), Color.WHITE, 4)
+		connection_light = S.block(front, Rect2(411 if session.wire else 352, 52, 8, 8), Color.WHITE, 4)
+		if session.wire:
+			button(front, Rect2(430, 33, 43, 43), "net_copy", "", "copy", "bare", "방 코드 복사", 16, 20)
 	turn_panel = S.place(front, Control.new(), Rect2(w * .5 - 234, 24, 468, 62))
 	players = S.place(front, Control.new(), Rect2(39, h * .5 - 152, 221, 304))
 	log_box = S.place(front, Control.new(), Rect2(w - 259, h * .5 - 174, 220, 348))
@@ -294,7 +298,7 @@ func game_view(live, angle_name: String, eye: int):
 	if seat == 0:
 		button(side_buttons, Rect2(-62, 2, 47, 47), "hint", "", "hint", "circle", "힌트 보기   I", 17, 21)
 		button(side_buttons, Rect2(0, 2, 47, 47), "undo", "", "undo", "circle", "한 수 무르기   Ctrl+Z", 17, 21)
-	else:
+	elif seat != 2:
 		button(side_buttons, Rect2(0, 2, 47, 47), "draw", "", "handshake", "circle", "무승부 제안", 17, 21)
 	button(side_buttons, Rect2(62, 2, 47, 47), "history", "", "history", "circle", "기보 열기 / 닫기   H", 17, 22)
 	button(side_buttons, Rect2(124, 2, 47, 47), "zen", "", "hide", "circle", "화면 숨기기   Tab", 17, 22)
@@ -351,7 +355,7 @@ func _draw_turn():
 		var span = 62.
 		var line = tip if edge > 0 else tip - span
 		S.block(turn_panel, Rect2(line, 30, span, 1), Color(tone, .67))
-		S.diamond(turn_panel, Vector2(tip, 30), 5.5, tone)
+		S.block(turn_panel, Rect2(tip - 2, 28, 5, 5), tone, 3)
 	S.icon(turn_panel, Rect2(234. - extent * .5 - 26., 16, 26, 28), "p6", tone)
 	S.caption(turn_panel, Rect2(17, 0, 434, 61), caption_text, 24, S.TEXT, S.STRONG, C)
 
@@ -504,7 +508,7 @@ func draw_offer():
 	if scene_name != "game":
 		return
 	_clear(offer_bar)
-	if not session.offer:
+	if not session.offer or seat == 2:
 		return
 	var bg = S.block(offer_bar, Rect2(0, 0, 434, 62), Color("0c1823f9"), 13, S.LINE, 8)
 	if session.offer == seat:
@@ -532,7 +536,8 @@ func refresh_game():
 		)
 		controls.hint.disabled = not session.can_move() or replay_ply >= 0
 	else:
-		controls.draw.disabled = session.state != session.State.LIVE
+		if seat != 2:
+			controls.draw.disabled = session.state != session.State.LIVE
 		connection_light.modulate = S.ROSE if session.state == session.State.LOST else S.MINT
 	if replay_ply >= 0:
 		players.visible = false
@@ -586,7 +591,6 @@ func _modal(key: String, title_text: String, symbol: String, width: float, heigh
 	if not locked:
 		button(pop, Rect2(width - 74, 24, 44, 44), "back", "", "close", "bare", "닫기   Esc", 17, 22)
 	S.block(pop, Rect2(35, 88, width - 70, 1), S.LINE)
-	S.diamond(pop, Vector2(width * .5, 88), 5., S.HONEY)
 	if fresh and prefs.motion:
 		pop.pivot_offset = pop.size * .5
 		pop.scale = Vector2(.97, .97)
@@ -704,7 +708,18 @@ func _focus_ip():
 
 
 func network(joining: bool, reason := ""):
-	_modal("join" if joining else "host", "네트워크 대국", "globe", 572, 485)
+	_modal("join" if joining else "host", "친구와 대국", "globe", 572, 538)
+	button(
+		pop,
+		Rect2(37, 460, 498, 51),
+		"net_classic",
+		"관전 · 빠른 대전 · 개인 서버",
+		"players",
+		"link",
+		"실시간 관전과 자동 매칭이 있는 방",
+		18,
+		22
+	)
 	_choose(112, ["방 만들기", "참가하기"], "room_", int(joining), 37., 504.)
 	if joining:
 		S.caption(pop, Rect2(38, 183, 495, 28), "방 코드   ·   6자리", 18, S.GOLD, S.STRONG)
@@ -878,13 +893,16 @@ func pause_screen():
 		"handshake"
 	)
 	button(pop, Rect2(274, 304, 222, 55), "resign", "기권", "flag", "danger")
+	if seat == 2:
+		controls.draw_menu.disabled = true
+		controls.resign.disabled = true
 	if seat:
 		button(pop, Rect2(36, 373, 460, 53), "history_menu", "기보 보기", "history")
 	else:
 		button(pop, Rect2(36, 373, 222, 53), "save", "대국 저장", "save")
 		button(pop, Rect2(274, 373, 222, 53), "restart", "새로 시작", "restart")
 	S.block(pop, Rect2(36, 452, 460, 1), S.LINE)
-	button(pop, Rect2(36, 475, 460, 59), "leave", "메인으로 돌아가기", "home", "link")
+	button(pop, Rect2(36, 475, 460, 59), "home" if seat == 2 else "leave", "메인으로 돌아가기", "home", "link")
 
 
 func confirm(what: String):
@@ -925,6 +943,8 @@ func outcome(celebrate := false):
 	var game = session.game
 	_modal("result", "대국 종료", "crown", 574, 560)
 	var words = game.result.split(" · ")
+	if session.ranked and seat != 2:
+		words.append("Elo  %+d" % session.rating_change)
 	if game.winner:
 		var laurel := Laurels.new()
 		S.place(pop, laurel, Rect2(0, 106, 574, 108))
@@ -954,7 +974,7 @@ func outcome(celebrate := false):
 			text = "재대국 수락"
 		else:
 			text = "재대국 요청"
-	if session.archived:
+	if session.archived or seat == 2 or not session.can_again:
 		button(pop, Rect2(36, 350, 502, 61), "report", "대국 분석", "chart", "gold").disabled = (
 			game.records.is_empty()
 		)
@@ -1086,7 +1106,6 @@ func catalog(book):
 	S.caption(box, Rect2(-3, 48, 510, 116), book.EN[book.kind].to_upper(), 82, S.TEXT, S.DISPLAY, L, 3)
 	S.caption(box, Rect2(0, 161, 280, 53), book.KR[book.kind], 34, S.GOLD, S.STRONG, L)
 	S.block(box, Rect2(1, 237, 390, 1.5), S.LINE)
-	S.diamond(box, Vector2(390, 237), 5., S.HONEY)
 	var text = S.caption(box, Rect2(0, 257, 445, 110), book.NOTES[book.kind], 21, Color("dce1e9"), S.BODY, L)
 	text.add_theme_constant_override("line_spacing", 9)
 	for i in 2:
@@ -1317,7 +1336,7 @@ func profile_view(fresh := false):
 		S.caption(tile, Rect2(62, 8, 189, 33), item[0], 18, S.TEXT if unlock else S.GREY, S.STRONG)
 		S.caption(tile, Rect2(62, 39, 187, 26), item[1], 15, S.MINT if unlock else Color("81919e"))
 		if draft_title == n:
-			S.diamond(tile, Vector2(239, 22), 7., S.GOLD)
+			S.icon(tile, Rect2(228, 12, 20, 20), "check", S.GOLD)
 	S.block(pop, Rect2(36, 603, 856, 1), S.LINE)
 	S.caption(pop, Rect2(38, 623, 531, 51), "달성한 업적을 선택하면 칭호를 바꿀 수 있습니다.", 17, S.GREY)
 	button(pop, Rect2(626, 624, 266, 53), "profile_save", "프로필 저장", "save", "gold", "", 19, 22)

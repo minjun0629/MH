@@ -164,6 +164,56 @@ func start():
 		screen.guide()
 
 
+func online_state(packet: Dictionary, fresh: bool) -> bool:
+	var previous_length := 0 if fresh else model.game.logbook.size()
+	var changed: bool = packet.line.size() != previous_length
+	var finished_before := not fresh and model.game.result != ""
+	var board = Board.replay(packet.map, packet.line) if changed or fresh else model.game
+	if not board:
+		return false
+	if board.result and (packet.result != board.result or packet.winner != board.winner):
+		return false
+	if fresh:
+		stop()
+		model.begin(packet.map, Duel.Mode.ONLINE, 1)
+		model.side = packet.side
+		model.online_code = packet.code
+		screen.map_id = packet.map
+	model.players = {1: packet.white, -1: packet.black}
+	model.watch_count = packet.watch
+	model.ranked = packet.ranked
+	model.rematch = packet.again
+	model.can_again = packet.can_again
+	model.rating_change = packet.delta
+	board.result = packet.result
+	board.winner = packet.winner
+	model.game = board
+	if board.result and not finished_before:
+		model.record()
+	if fresh:
+		enter()
+		if board.result:
+			screen.outcome()
+	elif changed and not busy and previous_length + 1 == packet.line.size():
+		_clear_pointer()
+		_after_command()
+	elif changed or (board.result and not finished_before):
+		s.finish_motion()
+		_reset_scene()
+		if board.result:
+			_arrive()
+	else:
+		screen.update(selected, skill, busy)
+		if h.dialog == "war_result":
+			screen.outcome()
+	return true
+
+
+func show_review():
+	if model.review(model.latest, 0):
+		enter()
+
+
 func enter():
 	s.finish_motion()
 	fx.reset()
@@ -261,6 +311,10 @@ func _hover(i: int):
 func command(a: int, c: int, power := false):
 	if busy or h.dialog or not model.is_human():
 		return false
+	if model.mode == Duel.Mode.ONLINE:
+		if not (a == -1 and c == -1 and not power) and c not in model.game.targets(a, power):
+			return false
+		return host.online.link.play([a, c, int(power)])
 	if not model.command(a, c, power):
 		return false
 	_after_command()
@@ -388,8 +442,12 @@ func action(key: String):
 	var part := key.get_slice("_", 0)
 	var idx := int(key.get_slice("_", 1))
 	match key:
-		"solo", "friends":
-			screen.mode_select = int(key == "friends")
+		"friends":
+			host.online.menu("war")
+		"copy":
+			host.online.action("copy")
+		"solo":
+			screen.mode_select = 0
 			deploy()
 		"units":
 			screen.info_page = 2
@@ -403,14 +461,28 @@ func action(key: String):
 				start()
 			else:
 				screen.confirm("replace")
-		"yes_replace", "yes_reset", "again":
+		"yes_replace", "yes_reset":
 			start()
+		"again":
+			if model.mode == Duel.Mode.ONLINE:
+				if model.can_again and model.side != 2:
+					host.online.link.event("again")
+			else:
+				start()
+		"yes_surrender":
+			if model.mode == Duel.Mode.ONLINE and model.side != 2:
+				h.dismiss()
+				host.online.link.event("resign")
+		"yes_quit":
+			host.online.exit()
 		"resume":
 			if model.resume_match():
 				enter()
 		"review":
-			if model.review(model.latest, 0):
-				enter()
+			if host.online.entered:
+				host.online.exit("review")
+			else:
+				show_review()
 		"prev", "next":
 			if model.mode == Duel.Mode.REPLAY:
 				if model.review(model.latest, model.replay_step + (-1 if key == "prev" else 1)):
@@ -440,7 +512,13 @@ func action(key: String):
 		"result":
 			screen.outcome()
 		"leave":
-			host._home()
+			if host.online.entered:
+				if model.side != 2 and not model.game.result:
+					screen.confirm("quit")
+				else:
+					host.online.exit()
+			else:
+				host._home()
 		_:
 			match part:
 				"help":

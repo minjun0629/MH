@@ -2,6 +2,8 @@ extends Node3D
 ## The 3D scene, mouse controller and UI observe a single chess session.
 const Director = preload("res://battle/director.gd")
 var war := Director.new()
+const Online = preload("res://net/online.gd")
+var online := Online.new()
 const Studio = preload("res://scripts/atelier.gd")
 const HUD = preload("res://ui/hud.gd")
 const Session = preload("res://scripts/session.gd")
@@ -51,7 +53,8 @@ var prefs := {
 	"music": true,
 	"high": true,
 	"motion": true,
-	"auto": false
+	"auto": false,
+	"server": ""
 }
 var persist := not (
 	OS.is_debug_build()
@@ -74,6 +77,7 @@ var promote_dest := -1
 var dragged_move := false
 var test_side := 0
 var resize_pending := false
+var shutting_down := false
 var motion_timer := 0
 var prior_dialog := ""
 var hud_effect := CanvasLayer.new()
@@ -83,9 +87,12 @@ var prior_dialog_on_prompt := ""
 
 
 func _ready():
+	get_tree().auto_accept_quit = false
 	get_window().min_size = Vector2i(880, 550)
 	if persist:
 		_load_options()
+	if not Online.Link.valid_url(prefs.server):
+		prefs.server = ""
 	profile.open("user://player.json" if persist else "")
 	hud.player = profile
 	session.identity = profile.public_card()
@@ -132,6 +139,8 @@ func _ready():
 	add_child(war)
 	war.setup(self)
 	hud.war = war
+	add_child(online)
+	online.setup(self)
 	_preferences(false)
 	if prefs.fullscreen:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -171,8 +180,8 @@ func _preferences(save := true):
 	studio.quality(prefs.high)
 	if render_cache:
 		render_cache.quality(prefs.high)
-	studio.change_finish(prefs.finish)
 	if not studio.tactical:
+		studio.change_finish(prefs.finish)
 		if prefs.skin != studio.skin:
 			studio.uniform_set(prefs.skin)
 			if hud.scene_name == "game":
@@ -181,9 +190,10 @@ func _preferences(save := true):
 				gallery.apply()
 		studio.room.set_process(prefs.motion and not render_cache)
 	else:
+		var changed: bool = studio.skin != prefs.army
 		studio.uniform_set(prefs.army)
 		war.arena.configure(prefs.high, not studio.fast)
-		if hud.scene_name == "title":
+		if changed and hud.scene_name == "title":
 			if hud.dialog == "war_units":
 				war.parade()
 			elif hud.dialog not in ["war_deploy", "war_confirm_replace"]:
@@ -344,7 +354,7 @@ func _try_move(dest: int):
 
 func _submit(dest: int, p: int):
 	dragged_move = dragging
-	if not session.submit(selected, dest, p) or session.seat == -1:
+	if not session.submit(selected, dest, p) or session.seat == -1 or session.wire:
 		studio.snap(selected)
 		dragged_move = false
 	dragging = false
@@ -491,9 +501,9 @@ func _lost():
 
 func _offer_changed():
 	hud.draw_offer()
-	if session.state == session.State.FINISHED and session.rematch and hud.dialog == "result":
+	if session.state == session.State.FINISHED and hud.dialog == "result":
 		hud.outcome()
-	if session.offer and session.offer != session.seat:
+	if session.offer and session.offer != session.seat and session.seat != 2:
 		hud.set_hidden(false)
 		sound.hit("start")
 
@@ -624,6 +634,10 @@ func _redraw():
 	else:
 		hud.game_view(session, camera.view_name, camera.side)
 		camera.dirty = true
+	if dia.begins_with("net_"):
+		online.ui.redraw(dia)
+	if online.notice:
+		online.ui.connection(online.notice)
 	match dia:
 		"solved":
 			hud.puzzle_result()
@@ -709,6 +723,9 @@ func _resume():
 
 
 func _back():
+	if hud.dialog.begins_with("net_"):
+		online.back()
+		return
 	if hud.dialog.begins_with("war_"):
 		war.back()
 		return
@@ -842,6 +859,9 @@ func _action(key: String):
 	if key == "draw_menu":
 		key = "draw"
 	sound.hit("switch")
+	if key.begins_with("net_"):
+		online.action(key.trim_prefix("net_"))
+		return
 	if key == "classic" or key == "war_title":
 		hud.war_home = key == "war_title"
 		_home()
@@ -963,7 +983,10 @@ func _action(key: String):
 		"yes_exit":
 			_shutdown()
 		"yes_leave", "home":
-			_home()
+			if online.entered:
+				online.exit()
+			else:
+				_home()
 		"yes_restart":
 			session.local(session.control, session.bot, session.bot_level)
 		"yes_resign", "yes_draw", "accept", "decline":
@@ -1348,8 +1371,16 @@ func _coach_reply(kind: String, ply: int, code: String, score: int):
 
 
 func _shutdown():
+	if shutting_down:
+		return
+	shutting_down = true
 	if session.state == session.State.LIVE:
 		_save_game()
+	if online.entered:
+		online.exit("quit")
+		var deadline := Time.get_ticks_msec() + 1300
+		while online.entered and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
 	session.close()
 	sound.stop_all()
 	get_tree().quit()
@@ -1359,4 +1390,7 @@ func _notification(what):
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
 		_shutdown()
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and is_node_ready():
-		_clear_pointer()
+		if hud.scene_name == "battle":
+			war._clear_pointer()
+		else:
+			_clear_pointer()

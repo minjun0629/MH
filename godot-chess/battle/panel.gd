@@ -559,13 +559,16 @@ func outcome():
 	var primary = "다시 대전"
 	if model.mode == Duel.Mode.ONLINE:
 		primary = "재대전 요청" if not model.rematch else ("상대 응답 대기" if model.rematch == model.side else "재대전 수락")
+		if not model.can_again:
+			primary = "상대가 나갔습니다"
 	if model.side == 2:
-		h.button(h.pop, Rect2(37, 466, 550, 57), "war_leave", "메인으로", "", "gold")
+		h.button(h.pop, Rect2(37, 466, 550, 57), "war_leave", "관전 종료", "", "gold")
 	else:
 		h.button(h.pop, Rect2(37, 466, 550, 57), "war_again", primary, "", "gold").disabled = (
-			model.mode == Duel.Mode.ONLINE and model.rematch == model.side
+			model.mode == Duel.Mode.ONLINE and (model.rematch == model.side or not model.can_again)
 		)
 	h.button(h.pop, Rect2(37, 535, 267, 51), "war_review", "다시보기", "history", "link", "", 18).disabled = (
 		g.logbook.is_empty()
 	)
-	h.button(h.pop, Rect2(321, 535, 266, 51), "war_leave", "메인으로", "home", "link", "", 18)
+	if model.side != 2:
+		h.button(h.pop, Rect2(321, 535, 266, 51), "war_leave", "메인으로", "home", "link", "", 18)
