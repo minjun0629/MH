@@ -59,6 +59,8 @@ func run():
 	for app in [white, black]:
 		app.session.identity = app.profile.public_card()
 	await process_frame
+	click(white, "classic")
+	click(black, "classic")
 	click(white, "online")
 	click(white, "create")
 	verify(white.hud.dialog == "waiting", "Host sees waiting room")

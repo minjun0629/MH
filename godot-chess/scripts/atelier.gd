@@ -298,6 +298,7 @@ func uniform_set(index: int, rebuild := true):
 
 func battlefield(enabled: bool):
 	tactical = enabled
+	lens.set_shader_parameter("aerial", 1. if enabled else 0.)
 	root_board.visible = not enabled
 	classic_table.visible = not enabled
 	room.visible = not enabled

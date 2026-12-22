@@ -29,6 +29,8 @@ var h := 900.
 var prefs := {}
 var journal
 var player: Profile
+var war_home := true
+var war
 var draft_name := ""
 var draft_avatar := 0
 var draft_title := 0
@@ -138,6 +140,9 @@ func update_icons():
 
 
 func title():
+	if war_home and war:
+		war.screen.title()
+		return
 	_surface("title")
 	S.gradient(
 		front,
@@ -154,6 +159,17 @@ func title():
 	)
 	_top_controls(false)
 	_profile_chip()
+	button(
+		front,
+		Rect2(w - 326, h - 174, 273, 55),
+		"war_title",
+		"왕관 전쟁으로",
+		"blades",
+		"outline",
+		"새 전술 게임으로 돌아가기",
+		18,
+		21
+	)
 	var center = clampf(w * .237, 365., 540.)
 	var left = round(center - 300.)
 	var y = round(h * .5 - 335.)

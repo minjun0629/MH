@@ -7,6 +7,9 @@ uniform float aperture = 0.;
 uniform float cinematic = 0.;
 uniform float vignette = .35;
 uniform int samples = 36;
+uniform float aerial = 0.;
+uniform vec3 mist = vec3(.23,.36,.52);
+uniform vec3 underlight = vec3(.10,.16,.29);
 float z_at(vec2 at, mat4 inv) {
 	float depth = textureLod(depth_buffer,at,0.).r;
 	vec4 point = inv * vec4(vec3(at,depth)*2.-1.,1.);
@@ -44,6 +47,16 @@ void fragment(){
 			sum+=tap*tap*w;
 		}
 		col=sqrt(sum/weight);
+	}
+	if(aerial>.01){
+		float depth=textureLod(depth_buffer,uv,0.).r;
+		vec4 view_pt=INV_PROJECTION_MATRIX*vec4(vec3(uv,depth)*2.-1.,1.);
+		vec3 world=(INV_VIEW_MATRIX*vec4(view_pt.xyz/view_pt.w,1.)).xyz;
+		float span=length(world.xz);
+		float fog=.12*smoothstep(5.2,9.,span)+.68*smoothstep(9.,39.,span);
+		float veil=smoothstep(1.2,11.,-world.y)*.42;
+		vec3 tint=mix(underlight,mist,smoothstep(-10.,5.,world.y));
+		col=mix(col,tint,min(.87,fog+veil)*aerial*(1.-smoothstep(68.,94.,span)));
 	}
 	col+=smoothstep(.72,1.,col)*vec3(.026,.022,.018);
 	col=mix(col,col*col*(3.-2.*col),.16);

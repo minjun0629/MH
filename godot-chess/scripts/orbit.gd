@@ -73,9 +73,9 @@ func close_up(index: int):
 func reset(which: String):
 	close_target = 0.
 	var overhead := which == "top"
-	var skew := deg_to_rad(16.5) if which == "free" else 0.
+	var skew := deg_to_rad(8. if stage.tactical else 16.5) if which == "free" else 0.
 	target_yaw = _shortest(skew + (0. if side == 1 else PI))
-	target_pitch = 89.85 if overhead else (55.5 if which == "front" else 47.5)
+	target_pitch = 89.85 if overhead else (55.5 if which == "front" else (51. if stage.tactical else 47.5))
 	target_lens = 12. if overhead else 31.
 	target_zoom = 1.
 	offset = Vector3.ZERO
@@ -155,6 +155,9 @@ func update(dt: float):
 	var aspect := size.aspect()
 	var user_vertical := minf(.83, 1. - 188. / size.y)
 	var user_horizontal := maxf(.625, 1. - 547. / size.x)
+	if stage.tactical:
+		user_vertical = minf(.846, 1. - 217. / size.y)
+		user_horizontal = maxf(.591, 1. - 580. / size.x)
 	var pan_x := Vector3(cos(yaw), 0., -sin(yaw))
 	var angle := deg_to_rad(pitch)
 	var normal := Vector3(sin(yaw) * cos(angle), sin(angle), cos(yaw) * cos(angle))
@@ -164,13 +167,14 @@ func update(dt: float):
 	var top := -INF
 	var bottom := INF
 	var dist := 0.
-	for v in bounds:
+	for point in bounds:
+		var v := point * (Vector3(1.03, 1., 1.04) if stage.tactical else Vector3.ONE)
 		var z := normal.dot(v)
 		var y := pan_y.dot(v)
 		top = maxf(top, y + tan_y * z)
 		bottom = minf(bottom, y - tan_y * z)
 		dist = maxf(dist, absf(pan_x.dot(v)) / tan_x + z)
-	var shift := (top + bottom) * .5
+	var shift := (top + bottom) * .5 + (.275 if stage.tactical else 0.)
 	var pivot := (pan_y * shift).lerp(focus_point, close_weight) + offset
 	var distance := lerpf(maxf(dist, (top - bottom) * .5 / tan_y), 5.74, close_weight) * zoom
 	# Hold the eye above the playing surface even during a low, zoomed pan.

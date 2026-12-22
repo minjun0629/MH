@@ -39,6 +39,7 @@ func run():
 	m.prefs.duration = 0
 	m._preferences(false)
 	await process_frame
+	click("classic")
 	click("cpu")
 	click("level_7")
 	click("color_0")

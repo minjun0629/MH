@@ -1,5 +1,7 @@
 extends Node3D
 ## The 3D scene, mouse controller and UI observe a single chess session.
+const Director = preload("res://battle/director.gd")
+var war := Director.new()
 const Studio = preload("res://scripts/atelier.gd")
 const HUD = preload("res://ui/hud.gd")
 const Session = preload("res://scripts/session.gd")
@@ -127,6 +129,9 @@ func _ready():
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	curtain.color = Color("060c13")
 	curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(war)
+	war.setup(self)
+	hud.war = war
 	_preferences(false)
 	if prefs.fullscreen:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -177,6 +182,14 @@ func _preferences(save := true):
 		studio.room.set_process(prefs.motion and not render_cache)
 	else:
 		studio.uniform_set(prefs.army)
+		war.arena.configure(prefs.high, not studio.fast)
+		if hud.scene_name == "title":
+			if hud.dialog == "war_units":
+				war.parade()
+			elif hud.dialog not in ["war_deploy", "war_confirm_replace"]:
+				war.lobby()
+		elif hud.scene_name == "battle":
+			war._mark()
 	sound.configure(prefs)
 	camera.animated = prefs.motion and not render_cache
 	hud.update_icons()
@@ -248,12 +261,18 @@ func _home():
 	_clear_pointer()
 	selected = -1
 	targets.clear()
-	studio.menu_layout()
+	if hud.war_home:
+		war.lobby()
+	else:
+		war.classic()
+		studio.menu_layout()
 	title_time = 0.
 	_fade_in()
 
 
 func _begin():
+	if studio.tactical:
+		war.classic()
 	_end_finale()
 	report = null
 	hud.return_report = false
@@ -539,6 +558,9 @@ func _review(ply: int):
 
 func _process(delta: float):
 	hud.update_dock(delta)
+	if hud.scene_name == "battle" or (hud.scene_name == "title" and hud.war_home):
+		war.process(delta)
+		return
 	if hud.scene_name == "title":
 		if hud.dialog == "find" and session.lan.update():
 			hud.browse(session.lan)
@@ -591,7 +613,9 @@ func _redraw():
 	var dia = hud.dialog
 	var err = hud.dialog_error
 	var address = hud.room_ip
-	if hud.scene_name == "title":
+	if hud.scene_name == "battle" or (hud.scene_name == "title" and hud.war_home):
+		war.redraw(dia)
+	elif hud.scene_name == "title":
 		hud.title()
 		studio.menu_shot(title_time)
 	elif hud.scene_name == "catalog":
@@ -685,6 +709,12 @@ func _resume():
 
 
 func _back():
+	if hud.dialog.begins_with("war_"):
+		war.back()
+		return
+	if hud.dialog == "settings" and prior_dialog == "war_menu":
+		war.screen.pause()
+		return
 	match hud.dialog:
 		"report":
 			_cancel_search()
@@ -758,6 +788,8 @@ func _toggle_history():
 
 
 func _catalog(index: int, color: int, pattern: bool):
+	if studio.tactical:
+		war.classic()
 	_clear_pointer()
 	gallery.select(index, color, pattern)
 	hud.catalog(gallery)
@@ -810,6 +842,13 @@ func _action(key: String):
 	if key == "draw_menu":
 		key = "draw"
 	sound.hit("switch")
+	if key == "classic" or key == "war_title":
+		hud.war_home = key == "war_title"
+		_home()
+		return
+	if key.begins_with("war_") or (hud.scene_name == "battle" and key == "menu"):
+		war.action(key.trim_prefix("war_"))
+		return
 	match key:
 		"catalog":
 			_catalog(2, 1, false)
@@ -1046,6 +1085,9 @@ func _pixel(where: Vector2) -> Vector2:
 
 func _input(event: InputEvent):
 	hud.last_activity = Time.get_ticks_msec()
+	if hud.scene_name == "battle" and not event is InputEventKey:
+		war.pointer(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if _key(event):
 			get_viewport().set_input_as_handled()
@@ -1117,6 +1159,8 @@ func _hover(i: int):
 
 
 func _key(e: InputEventKey) -> bool:
+	if hud.scene_name == "battle" and not hud.dialog and e.keycode not in [KEY_M, KEY_F11]:
+		return war.key(e)
 	if e.keycode == KEY_ESCAPE:
 		if finale and not hud.dialog:
 			_end_finale()
@@ -1193,6 +1237,9 @@ func _key(e: InputEventKey) -> bool:
 
 
 func _unhandled_input(event: InputEvent):
+	if hud.scene_name == "battle":
+		war.input(event)
+		return
 	if hud.scene_name == "catalog" and event is InputEventMouseButton and event.pressed:
 		if event.button_index in [1, 2] and not gallery.diagram:
 			rotate_button = event.button_index

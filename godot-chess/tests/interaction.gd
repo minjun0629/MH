@@ -63,6 +63,8 @@ func _run():
 	app.prefs.duration = 0
 	app._preferences(false)
 	await process_frame
+	_button("classic")
+	await process_frame
 	_button("catalog")
 	await process_frame
 	verify(app.hud.scene_name == "catalog" and app.studio.pieces.size() == 1, "Catalog from title")
