@@ -38,10 +38,12 @@ func setup(main):
 	arena.setup(s)
 	fx.setup(s)
 	screen.bind(h, model)
+	fx.struck.connect(screen.impacts)
 	model.open("user://war.json" if main.persist else "")
 
 
 func _stage(id: int):
+	host.sound.arrangement(true)
 	s.battlefield(true)
 	s.uniform_set(host.prefs.army, false)
 	arena.visible = true
@@ -55,6 +57,7 @@ func _stage(id: int):
 
 
 func classic():
+	host.sound.arrangement(false)
 	stop()
 	arena.visible = false
 	s.battlefield(false)
@@ -335,7 +338,7 @@ func _after_command():
 	if entry.target >= 0:
 		cam.follow(entry.dest)
 	if entry.skill:
-		host.sound.hit("check", -8.)
+		host.sound.hit(host.sound.SPELLS[entry.kind], -5.)
 	busy = length > 0.
 	pending = length
 	if busy:
@@ -351,8 +354,11 @@ func _arrive():
 	arena.update_goals(g)
 	_mark()
 	screen.update(-1, false, false)
-	if not g.last.is_empty() and g.last.from >= 0:
-		host.sound.hit("take" if g.last.changes else "place", -5.)
+	if not g.last.is_empty():
+		if g.last.from >= 0 and (not g.last.skill or g.last.dest != g.last.from):
+			host.sound.hit("take" if g.last.changes else "place", -5.)
+		if g.last.gain and not g.result:
+			host.sound.hit("occupy", -10.)
 	if g.result:
 		host.sound.hit("victory" if g.winner else "draw")
 		h.dismiss()

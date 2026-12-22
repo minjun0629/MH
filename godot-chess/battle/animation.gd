@@ -12,6 +12,7 @@ const COLORS = [
 	Color("df87ff"),
 	Color("73dafa")
 ]
+signal struck(event: Dictionary)
 var studio
 var layer: Node3D
 var action: Tween
@@ -65,10 +66,14 @@ func _light(parent: Node3D, hue: Color, radius: float):
 	studio.w.solid(parent, quad, heat)
 
 
-func _flight(f: float, shot: Node3D, start: Vector3, target: Vector3, height: float):
-	shot.position = start.lerp(target, f) + Vector3.UP * height * (1. - (f * 2. - 1.) * (f * 2. - 1.))
-	shot.scale = Vector3.ONE * (.51 + .55 * sin(f * PI))
-	shot.rotation.y = f * 6.28
+func _flight(f: float, streak: Array, start: Vector3, target: Vector3, height: float):
+	for j in streak.size():
+		var t := maxf(.0, f - j * .024)
+		var shot: Node3D = streak[j]
+		shot.visible = t > 0.
+		shot.position = start.lerp(target, t) + Vector3.UP * height * (1. - pow(t * 2. - 1., 2.))
+		shot.scale = Vector3.ONE * (.65 + .46 * sin(t * PI)) * (1. - .84 * j / streak.size())
+		shot.rotation.y = t * 6.28
 
 
 func _scatter(t: float, points: Array):
@@ -113,6 +118,7 @@ func burst(center: Vector3, hue: Color, power: float):
 
 
 func _impact(event: Dictionary, board: PackedInt32Array, hue: Color):
+	struck.emit(event)
 	for i in event.removed:
 		var d: Vector3 = studio.square(i) - studio.square(event.from)
 		studio._remove(i, not studio.fast, d.normalized() if d.length_squared() > .0001 else Vector3.RIGHT)
@@ -160,8 +166,18 @@ func perform(event: Dictionary, board: PackedInt32Array) -> float:
 	):
 		var projectile := Node3D.new()
 		layer.add_child(projectile)
-		studio.w.sphere(projectile, Vector3.ZERO, Vector3.ONE * .103, _hot(hue.lightened(.55)))
-		_light(projectile, hue, 1.61)
+		var streak := []
+		var pigment := _hot(hue)
+		for j in 11:
+			var pearl = studio.w.sphere(
+				projectile, Vector3.ZERO, Vector3.ONE * .108, _hot(hue.lightened(.68)) if j == 0 else pigment
+			)
+			pearl.visible = false
+			pearl.scale = Vector3.ONE
+			pearl.mesh.radius = .108
+			pearl.mesh.height = .216
+			streak.append(pearl)
+		_light(streak[0], hue, 1.91)
 		var start := a + Vector3.UP * .88
 		var end := b + Vector3.UP * .46
 		var high := .45
@@ -171,7 +187,7 @@ func perform(event: Dictionary, board: PackedInt32Array) -> float:
 		elif event.skill and event.kind == 4:
 			high = 1.16
 		delay = .265
-		action.tween_method(_flight.bind(projectile, start, end, high), 0., 1., delay)
+		action.tween_method(_flight.bind(streak, start, end, high), 0., 1., delay)
 		action.tween_callback(projectile.queue_free)
 	elif event.dest == event.from and a != b:
 		var unit: Node3D = studio.pieces[event.from]

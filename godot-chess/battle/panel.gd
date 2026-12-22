@@ -313,6 +313,31 @@ func redraw_positions():
 		health.queue_redraw()
 
 
+func impacts(event: Dictionary):
+	if not is_instance_valid(feedback) or h.scene_name != "battle":
+		return
+	var view: Vector2 = health.studio.get_viewport().get_visible_rect().size
+	for change in event.changes:
+		var coord: Vector3 = health.studio.square(change[0]) + Vector3.UP * 1.35
+		if health.studio.cam.is_position_behind(coord):
+			continue
+		var focus: Vector2 = health.studio.cam.unproject_position(coord) * health.size / view
+		var color := S.ROSE if change[1] < 0 else (S.MINT if change[1] > 0 else Color("9edbff"))
+		var line: String = "%+d" % change[1] if change[1] else ("방어" if change[3] else "방패")
+		var text := S.caption(feedback, Rect2(focus.x - 39, focus.y - 17, 78, 33), line, 25, color, S.STRONG, C)
+		text.add_theme_color_override("font_outline_color", Color("06121e"))
+		text.add_theme_constant_override("outline_size", 6)
+		var rise := text.create_tween().set_parallel(true)
+		(
+			rise
+			. tween_property(text, "position:y", text.position.y - 64., .71)
+			. set_trans(Tween.TRANS_QUAD)
+			. set_ease(Tween.EASE_OUT)
+		)
+		rise.tween_property(text, "modulate:a", 0., .26).set_delay(.45)
+		rise.chain().tween_callback(text.queue_free)
+
+
 func update_dock(dt: float):
 	if not is_instance_valid(dock):
 		return
