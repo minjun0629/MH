@@ -1,5 +1,6 @@
 extends CanvasLayer
 const Challenge = preload("res://scripts/challenge.gd")
+const Armory = preload("res://scripts/armory.gd")
 const Profile = preload("res://scripts/profile.gd")
 const PORTRAIT = preload("res://shaders/portrait.gdshader")
 const Laurels = preload("res://ui/laurels.gd")
@@ -14,6 +15,9 @@ const R = HORIZONTAL_ALIGNMENT_RIGHT
 const L = HORIZONTAL_ALIGNMENT_LEFT
 signal requested(key: String)
 signal size_update
+signal audio_level(channel: String, value: int)
+var option_tab := 0
+var last_activity := 0
 var base := Control.new()
 var overlay := Control.new()
 var notice := Control.new()
@@ -591,22 +595,72 @@ func _times(y: float):
 	_choose(y, Pace.LABELS, "limit_", Pace.IDS.find(prefs.duration), 37., pop.size.x - 68.)
 
 
+func update_dock(dt: float):
+	if scene_name != "game" or not is_instance_valid(tools):
+		return
+	var quiet: bool = Time.get_ticks_msec() - last_activity > 3300 and dialog.is_empty() and prefs.fade
+	var value := .18 if quiet else 1.
+	tools.modulate.a = move_toward(tools.modulate.a, value, dt * (1.5 if quiet else 9.))
+	hint_strip.modulate.a = maxf(0., (tools.modulate.a - .18) / .82)
+
+
+func _volume(y: float, channel: String, label: String):
+	S.caption(pop, Rect2(40, y, 395, 40), label, 19, S.TEXT, S.STRONG)
+	var display = S.caption(pop, Rect2(477, y, 162, 40), "%d%%" % prefs[channel], 19, S.GOLD, S.STRONG, R)
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 5
+	slider.value = prefs[channel]
+	var rail := S.frame(Color("293b4a"), 6)
+	rail.content_margin_top = 3
+	rail.content_margin_bottom = 3
+	var fill := S.frame(S.GOLD, 6)
+	fill.content_margin_top = 3
+	fill.content_margin_bottom = 3
+	slider.add_theme_stylebox_override("slider", rail)
+	for key in ["grabber_area", "grabber_area_highlight"]:
+		slider.add_theme_stylebox_override(key, fill)
+	S.place(pop, slider, Rect2(40, y + 48, 600, 39))
+	slider.mouse_filter = Control.MOUSE_FILTER_STOP
+	slider.value_changed.connect(
+		func(amount):
+			display.text = "%d%%" % int(amount)
+			audio_level.emit(channel, int(amount))
+	)
+
+
 func options():
-	var home := scene_name == "title"
-	_modal("settings", "설정", "gear", 610., 751. if home else 642.)
-	var cols = ["효과음", "배경 음악", "그래픽 품질", "화면 전환 애니메이션", "로컬 대국 자동 반전"]
-	var actions = ["sfx_", "music_", "gfx_", "motion_", "auto_"]
-	var values = [prefs.sfx, prefs.music, prefs.high, prefs.motion, prefs.auto]
-	for k in cols.size():
-		var y = 109. + k * 62.
-		S.caption(pop, Rect2(39, y, 280, 46), cols[k], 19, S.TEXT, S.BODY)
-		_choose(y, ["기본", "높음"] if k == 2 else ["끄기", "켜기"], actions[k], int(values[k]), 343., 240.)
-	S.caption(pop, Rect2(39, 418, 280, 36), "보드 테마", 18, S.GOLD, S.STRONG)
-	_choose(466, THEMES, "theme_", prefs.finish, 37., 542.)
-	if home:
-		S.caption(pop, Rect2(39, 526, 500, 36), "대국 제한 시간   ·   각 플레이어 기준", 18, S.GOLD, S.STRONG)
-		_times(570)
-	button(pop, Rect2(37, pop.size.y - 92, 536, 56), "back", "완료", "", "gold", "", 19)
+	_modal("settings", "설정", "gear", 682., 688.)
+	_choose(112, ["그래픽", "오디오", "플레이"], "tab_", option_tab, 37., 614.)
+	match option_tab:
+		0:
+			S.caption(pop, Rect2(39, 183, 222, 47), "그래픽 품질", 19, S.TEXT, S.STRONG)
+			_choose(183, ["기본", "높음"], "gfx_", int(prefs.high), 352., 299.)
+			S.caption(pop, Rect2(39, 247, 605, 38), "왕관 전쟁   ·   부대 외형", 18, S.GOLD, S.STRONG)
+			_choose(292, Armory.SETS, "army_", prefs.army, 37., 614.)
+			S.caption(pop, Rect2(39, 357, 605, 38), "클래식 체스   ·   기물", 18, S.GOLD, S.STRONG)
+			_choose(400, Armory.SETS, "skin_", prefs.skin, 37., 614.)
+			S.caption(pop, Rect2(39, 462, 605, 38), "클래식 체스   ·   보드", 18, S.GOLD, S.STRONG)
+			_choose(506, THEMES, "theme_", prefs.finish, 37., 614.)
+		1:
+			S.caption(pop, Rect2(39, 183, 222, 47), "전체 소리", 19, S.TEXT, S.STRONG)
+			_choose(183, ["끄기", "켜기"], "audio_", int(not prefs.muted), 352., 299.)
+			_volume(260, "effects", "기물과 전투 효과음")
+			_volume(389, "musicvol", "배경 음악")
+			S.caption(pop, Rect2(40, 514, 600, 38), "M 키로 모든 소리를 끄거나 켤 수 있습니다.", 17, S.GREY)
+		2:
+			var cols = ["카메라와 기물 애니메이션", "카메라 도구 자동 숨김", "로컬 대국 자동 반전"]
+			var keys = ["motion", "fade", "auto"]
+			for k in 3:
+				var y := 193. + k * 75.
+				S.caption(pop, Rect2(39, y, 316, 46), cols[k], 19, S.TEXT, S.STRONG)
+				_choose(y, ["끄기", "켜기"], keys[k] + "_", int(prefs[keys[k]]), 352., 299.)
+			S.caption(pop, Rect2(39, 424, 605, 38), "클래식 체스   ·   다음 대국 제한 시간", 18, S.GOLD, S.STRONG)
+			_times(478)
+			S.caption(pop, Rect2(39, 533, 605, 37), "3+2와 5+3은 수를 둘 때마다 2초와 3초가 추가됩니다.", 16, S.GREY)
+	S.block(pop, Rect2(37, 579, 608, 1), S.LINE)
+	button(pop, Rect2(37, 601, 608, 54), "back", "완료", "", "gold", "", 19)
 
 
 func guide():

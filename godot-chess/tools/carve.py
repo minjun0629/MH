@@ -305,7 +305,8 @@ def bake_model(build):
         export_texcoords=False,export_yup=True,export_normals=True,export_materials="EXPORT")
     remove(obj)
 
-targets=sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
-for build in [pawn,rook,bishop,queen,king,knight]:
-    if not targets or build.__name__ in targets:
-        bake_model(build)
+if __name__ == "__main__":
+    targets=sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
+    for build in [pawn,rook,bishop,queen,king,knight]:
+        if not targets or build.__name__ in targets:
+            bake_model(build)

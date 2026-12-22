@@ -38,6 +38,12 @@ var prefs := {
 	"color": 0,
 	"fullscreen": false,
 	"finish": 0,
+	"skin": 0,
+	"army": 4,
+	"ambience": 0,
+	"fade": true,
+	"effects": 80,
+	"musicvol": 65,
 	"duration": 0,
 	"sfx": true,
 	"music": true,
@@ -97,6 +103,16 @@ func _ready():
 	hud.prefs = prefs
 	hud.requested.connect(_action)
 	hud.size_update.connect(_resized)
+	hud.audio_level.connect(
+		func(channel, value):
+			prefs[channel] = value
+			prefs["sfx" if channel == "effects" else "music"] = value > 0
+			if value > 0:
+				prefs.muted = false
+			sound.configure(prefs)
+			hud.update_icons()
+			_store_options()
+	)
 	session.started.connect(_begin)
 	session.moved.connect(_played)
 	session.finished.connect(_finished)
@@ -137,6 +153,10 @@ func _load_options():
 	if prefs.duration not in session.TIMES:
 		prefs.duration = 0
 	prefs.finish = clampi(prefs.finish, 0, 2)
+	for field_name in ["skin", "army", "ambience"]:
+		prefs[field_name] = clampi(prefs[field_name], 0, 4)
+	for field_name in ["effects", "musicvol"]:
+		prefs[field_name] = clampi(prefs[field_name], 0, 100)
 	prefs.level = clampi(prefs.level, 1, 10)
 	prefs.color = clampi(prefs.color, 0, 2)
 
@@ -147,10 +167,25 @@ func _preferences(save := true):
 	if render_cache:
 		render_cache.quality(prefs.high)
 	studio.change_finish(prefs.finish)
+	if not studio.tactical:
+		if prefs.skin != studio.skin:
+			studio.uniform_set(prefs.skin)
+			if hud.scene_name == "game":
+				_show_targets()
+			elif hud.scene_name == "catalog":
+				gallery.apply()
+		studio.room.set_process(prefs.motion and not render_cache)
+	else:
+		studio.uniform_set(prefs.army)
 	sound.configure(prefs)
 	camera.animated = prefs.motion and not render_cache
 	hud.update_icons()
-	if not save or not persist:
+	if save:
+		_store_options()
+
+
+func _store_options():
+	if not persist:
 		return
 	var cfg := ConfigFile.new()
 	for key in prefs:
@@ -503,6 +538,7 @@ func _review(ply: int):
 
 
 func _process(delta: float):
+	hud.update_dock(delta)
 	if hud.scene_name == "title":
 		if hud.dialog == "find" and session.lan.update():
 			hud.browse(session.lan)
@@ -976,11 +1012,19 @@ func _action(key: String):
 					prefs.color = index
 					hud.computer()
 					return
+				"audio":
+					prefs.muted = index == 0
+				"tab":
+					hud.option_tab = index
+					hud.options()
+					return
+				"skin", "army", "ambience":
+					prefs[key.get_slice("_", 0)] = index
 				"limit":
 					prefs.duration = session.TIMES[index]
 				"theme":
 					prefs.finish = index
-				"sfx", "music", "gfx", "motion", "auto":
+				"sfx", "music", "gfx", "motion", "auto", "fade":
 					var setting = key.get_slice("_", 0)
 					prefs["high" if setting == "gfx" else setting] = bool(index)
 					if setting in ["music", "sfx"] and index:
@@ -1001,6 +1045,7 @@ func _pixel(where: Vector2) -> Vector2:
 
 
 func _input(event: InputEvent):
+	hud.last_activity = Time.get_ticks_msec()
 	if event is InputEventKey and event.pressed and not event.echo:
 		if _key(event):
 			get_viewport().set_input_as_handled()
