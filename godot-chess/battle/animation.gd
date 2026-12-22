@@ -143,6 +143,12 @@ func _impact(event: Dictionary, board: PackedInt32Array, hue: Color):
 	studio.reflect()
 
 
+func in_flight() -> bool:
+	# Projectile impact may start the piece's own tween on a later frame.
+	# Both have to finish before a subsequent order can use that piece.
+	return (action != null and action.is_running()) or not studio.animations.is_empty()
+
+
 func perform(event: Dictionary, board: PackedInt32Array) -> float:
 	studio.finish_motion()
 	studio.mark(-1, [], [], -1)

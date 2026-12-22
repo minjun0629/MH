@@ -336,7 +336,7 @@ func _after_command():
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	var length := fx.perform(entry, model.game.b)
 	if entry.target >= 0:
-		cam.follow(entry.dest)
+		cam.follow(entry.dest, model.game.b[entry.dest])
 	if entry.skill:
 		host.sound.hit(host.sound.SPELLS[entry.kind], -5.)
 	busy = length > 0.
@@ -400,7 +400,7 @@ func process(dt: float):
 	screen.update_dock(dt)
 	if busy:
 		pending -= dt
-		if pending <= 0.:
+		if pending <= 0. and not fx.in_flight():
 			_arrive()
 		return
 	if h.dialog or model.game.result:

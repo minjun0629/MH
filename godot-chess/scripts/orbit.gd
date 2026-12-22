@@ -50,10 +50,14 @@ func start(color: int, moving: bool):
 	update(0.)
 
 
-func follow(index: int):
-	if view_name != "close" or index < 0 or not stage.pieces.has(index):
+func follow(index: int, arriving_code := 0):
+	if view_name != "close" or index < 0:
 		return
-	var kind := absi(stage.pieces[index].get_meta("code"))
+	# The animated piece may still be at its source, with the captured
+	# miniature occupying the destination until the projectile hits.
+	if not arriving_code and not stage.pieces.has(index):
+		return
+	var kind := absi(arriving_code if arriving_code else stage.pieces[index].get_meta("code"))
 	focus_target = stage.square(index) + Vector3.UP * (stage.unit_size * stage.HEIGHTS[kind] * .47)
 	offset = Vector3.ZERO
 	dirty = true

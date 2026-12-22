@@ -75,6 +75,12 @@ func run():
 	)
 	for i in 81:
 		check(m.studio.square_at(m.studio.cam.unproject_position(m.studio.square(i))) == i, "9×9 ray mapping")
+	for i in [0, 8, 72, 80]:
+		var corner: Vector3 = m.studio.square(i)
+		m.studio.drag_piece(13, m.studio.cam.unproject_position(corner))
+		var held: Vector3 = m.studio.pieces[13].position
+		check(held.distance_to(corner + Vector3.UP * .13) < .01, "Drag reaches corner %d" % i)
+	m.studio.snap(13)
 	for i in [13, 22]:
 		var p = world(i)
 		point(p, true)

@@ -40,10 +40,15 @@ func cast(src: int, target: int, skill := true):
 	var hits := strikes
 	check(battle.command(src, target, skill), "Legal command %d %d" % [src, target])
 	check(battle.busy, "Lock input while moving")
+	# Simulate a long frame between order acceptance and the engine's first
+	# tween tick. Time elapsed alone cannot guarantee a completed impact.
+	battle.process(.91)
+	check(battle.busy, "Stall before impact keeps the board locked")
 	var deadline := Time.get_ticks_msec() + 2800
 	while battle.busy and Time.get_ticks_msec() < deadline:
 		await process_frame
 	check(not battle.busy and strikes == hits + 1, "One impact")
+	check(app.studio.animations.is_empty(), "Travel and promotion ended before unlock")
 	var g = battle.model.game
 	for i in 81:
 		check(app.studio.pieces.has(i) == bool(g.b[i]), "Correct occupant %d" % i)
@@ -88,8 +93,12 @@ func run():
 	await cast(32, 41)
 	check(not board.b[41] and board.hp[42] == 2, "Meteor")
 	board = stage({66: 1})
+	app.camera.close_up(66)
 	await cast(66, 75, false)
 	check(board.b[75] == 5, "Promotion")
+	var focus: Vector3 = app.studio.square(75) + Vector3.UP * app.studio.unit_size * app.studio.HEIGHTS[5] * .47
+	check(app.camera.focus_target.is_equal_approx(focus), "Close-up follows promoted unit")
+	app.camera.reset("free")
 	board = stage({0: 4, 3: -1})
 	board.hp[3] = 1
 	await cast(0, 3, false)

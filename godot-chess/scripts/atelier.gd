@@ -559,8 +559,9 @@ func drag_piece(i: int, pos: Vector2):
 	var floor_point = floor_at(pos)
 	if floor_point == null:
 		return
-	floor_point.x = clampf(floor_point.x, -3.8, 3.8)
-	floor_point.z = clampf(floor_point.z, -3.8, 3.8)
+	var edge := 4.3 if tactical else 3.8
+	floor_point.x = clampf(floor_point.x, -edge, edge)
+	floor_point.z = clampf(floor_point.z, -edge, edge)
 	pieces[i].position = floor_point + Vector3.UP * .13
 	shades[i].position = floor_point + Vector3.UP * .003
 	reflect()
