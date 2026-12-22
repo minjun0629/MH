@@ -60,6 +60,7 @@ func classic():
 	s.battlefield(false)
 	s.key.light_energy = .42
 	s.change_finish(host.prefs.finish)
+	s.room.surroundings(host.prefs.ambience, host.prefs.high, not s.fast)
 	s.uniform_set(host.prefs.skin, false)
 
 

@@ -190,7 +190,8 @@ func _preferences(save := true):
 				_show_targets()
 			elif hud.scene_name == "catalog":
 				gallery.apply()
-		studio.room.set_process(prefs.motion and not render_cache)
+		if not hud.war_home:
+			studio.room.surroundings(prefs.ambience, prefs.high, not studio.fast)
 	else:
 		var changed: bool = studio.skin != prefs.army
 		studio.uniform_set(prefs.army)

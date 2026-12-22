@@ -9,7 +9,8 @@ const Pace = preload("res://scripts/pace.gd")
 const S = preload("res://ui/style.gd")
 const Action = preload("res://ui/action.gd")
 const FOIL = preload("res://shaders/foil.gdshader")
-const THEMES = ["달빛 서재", "노을빛 월넛", "자수정 홀"]
+const THEMES = ["청록 대리석", "월넛", "보라 대리석"]
+const ROOMS = ["서재", "왕궁", "비 오는 서재", "산장", "벚꽃 정원"]
 const C = HORIZONTAL_ALIGNMENT_CENTER
 const R = HORIZONTAL_ALIGNMENT_RIGHT
 const L = HORIZONTAL_ALIGNMENT_LEFT
@@ -657,12 +658,13 @@ func options():
 		0:
 			S.caption(pop, Rect2(39, 183, 222, 47), "그래픽 품질", 19, S.TEXT, S.STRONG)
 			_choose(183, ["기본", "높음"], "gfx_", int(prefs.high), 352., 299.)
-			S.caption(pop, Rect2(39, 247, 605, 38), "왕좌의 결투   ·   부대 외형", 18, S.GOLD, S.STRONG)
-			_choose(292, Armory.SETS, "army_", prefs.army, 37., 614.)
-			S.caption(pop, Rect2(39, 357, 605, 38), "클래식 체스   ·   기물", 18, S.GOLD, S.STRONG)
-			_choose(400, Armory.SETS, "skin_", prefs.skin, 37., 614.)
-			S.caption(pop, Rect2(39, 462, 605, 38), "클래식 체스   ·   보드", 18, S.GOLD, S.STRONG)
-			_choose(506, THEMES, "theme_", prefs.finish, 37., 614.)
+			var sections = ["왕좌의 결투   ·   부대 외형", "클래식 체스   ·   기물", "클래식 체스   ·   보드", "클래식 체스   ·   배경"]
+			var keys = ["army", "skin", "theme", "ambience"]
+			var labels = [Armory.SETS, Armory.SETS, THEMES, ROOMS]
+			for k in 4:
+				var y := 235 + 84 * k
+				S.caption(pop, Rect2(39, y, 605, 34), sections[k], 17, S.GOLD, S.STRONG)
+				_choose(y + 34, labels[k], keys[k] + "_", prefs["finish" if k == 2 else keys[k]], 37., 614.)
 		1:
 			S.caption(pop, Rect2(39, 183, 222, 47), "전체 소리", 19, S.TEXT, S.STRONG)
 			_choose(183, ["끄기", "켜기"], "audio_", int(not prefs.muted), 352., 299.)

@@ -7,6 +7,7 @@ uniform float stretch = 1.;
 uniform float spread = 1.;
 uniform float sway = 1.;
 uniform float tint = .9;
+uniform bool petals = false;
 varying float alpha;
 void vertex(){
 	float k=INSTANCE_CUSTOM.x;
@@ -19,10 +20,15 @@ void vertex(){
 	alpha=smoothstep(.0,.165,y)*(1.-smoothstep(.76,1.,y))*(.5+.5*k)*tint;
 	MODELVIEW_MATRIX=VIEW_MATRIX*mat4(INV_VIEW_MATRIX[0],INV_VIEW_MATRIX[1],INV_VIEW_MATRIX[2],vec4(p,1.));
 	VERTEX.xy*=vec2(1.,stretch)*(.44+.72*k)*spread;
+	if(petals){
+		float angle=k*60.+t*(28.+8.*k);
+		VERTEX.x*=.77+.21*sin(angle);
+		VERTEX.xy=mat2(vec2(cos(angle),sin(angle)),vec2(-sin(angle),cos(angle)))*VERTEX.xy;
+	}
 	VERTEX.x+=(.5-UV.y)*max(0.,stretch-3.)*.0009;
 }
 void fragment(){
 	float r=length(UV-.5)*2.;
 	ALBEDO=color;
-	ALPHA=alpha*(1.-smoothstep(.04,.87,r));
+	ALPHA=alpha*(1.-smoothstep(petals ? .48:.04,.87,r));
 }

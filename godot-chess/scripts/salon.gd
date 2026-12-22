@@ -5,6 +5,9 @@ const Workshop = preload("res://scripts/workshop.gd")
 const Glow = preload("res://shaders/aura.gdshader")
 const Glass = preload("res://shaders/window.gdshader")
 const Shade = preload("res://shaders/shadow.gdshader")
+const Scenery = preload("res://scripts/scenery.gd")
+var gallery: Node3D
+var scenery := Scenery.new()
 var w: Workshop
 var backdrop := ShaderMaterial.new()
 var flames := []
@@ -28,8 +31,6 @@ func build(workshop: Workshop):
 	ebony = w.surface("30211e", .1, .41, 1)
 	soot = w.surface("0e151b", .25, .39)
 	illuminated = _emitter("ffcf79")
-	if not Engine.is_editor_hint():
-		_gallery()
 	_dial()
 	_candelabrum()
 	_hourglass()
@@ -71,8 +72,16 @@ func _shade(parent: Node3D, pos: Vector3, size: Vector2, radius: float):
 	return w.plane(parent, pos + Vector3.UP * .007, size, shade)
 
 
+func surroundings(id: int, high: bool, motion: bool):
+	if not gallery:
+		_gallery()
+	scenery.choose(self, id, high, motion)
+	set_process(motion)
+
+
 func _gallery():
 	var storey = _node(self, Vector3.ZERO)
+	gallery = storey
 	var wall = w.surface("1b2e3b", .03, .54, 4)
 	var oak = w.surface("3a241c", .08, .43, 1)
 	var mullion = w.surface("18242c", .36, .36)
@@ -171,7 +180,7 @@ func _dial():
 		w.box(disc, axis * (6.656 + length * .5), Vector3(.014, .009, length), ink).rotation.y = a
 		if i % 4 == 0:
 			var offset = axis * 6.904
-			w.box(disc, offset, Vector3(.075, .011, .075), ink).rotation.y = a + PI / 4
+			w.box(disc, offset, Vector3(.026, .011, .071), ink).rotation.y = a
 			if i % 12 == 0:
 				w.ring(disc, offset, .098, .007, ink, 24)
 	_batch(disc)
