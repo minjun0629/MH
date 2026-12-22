@@ -33,6 +33,7 @@ func run():
 	check(groups == [24, 24, 24, 24], "Balanced set")
 	var m = load("res://main.tscn").instantiate()
 	root.add_child(m)
+	m._action("classic")
 	m.prefs.motion = false
 	m.prefs.auto = true
 	m._preferences(false)

@@ -5,8 +5,8 @@ config_version=5
 
 config/name="Aurum Chess"
 config/icon="res://assets/aurum.svg"
-config/version="2.0"
-run/main_scene="res://main.tscn"
+config/version="3.0"
+run/main_scene="res://launch.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.025, 0.043, 0.071, 1)
 boot_splash/show_image=false

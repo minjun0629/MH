@@ -19,6 +19,7 @@ func check(ok: bool, desc: String):
 func run():
 	m = load("res://main.tscn").instantiate()
 	root.add_child(m)
+	m._action("classic")
 	m.prefs.motion = false
 	m._preferences(false)
 	var j = Journal.new()

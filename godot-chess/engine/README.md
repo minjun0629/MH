@@ -12,6 +12,9 @@ To rebuild from this directory using GCC on Linux and Zig 0.13 for Windows,
 run `sh build.sh` with both tools on PATH. The Windows build uses the
 source's standard C++ thread implementation and sets an 8 MiB stack.
 The optional AURUM_STOCKFISH environment variable may point to a different
-trusted local UCI executable. Place this directory beside the exported game.
+trusted local UCI executable. The Windows export includes stockfish.exe in
+its resource pack. On the first UCI request it copies the bundled engine to
+the game's user data folder and checks the bytes before starting it. On Linux
+place the engine directory beside the exported game.
 Without a supported external engine the game falls back to its built-in
 move evaluator.

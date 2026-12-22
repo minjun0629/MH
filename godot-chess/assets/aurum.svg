@@ -1,9 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 192 192">
-<defs><linearGradient id="gold" x1="0" y1="0" x2=".47" y2="1"><stop stop-color="#fff1bb"/><stop offset="1" stop-color="#c58a43"/></linearGradient></defs>
-<rect width="192" height="192" rx="44" fill="#0c1722"/>
-<path d="M96 14 178 96 96 178 14 96Z" fill="none" stroke="url(#gold)" stroke-width="3.8"/>
-<g fill="url(#gold)" transform="translate(-47 -36) scale(1.5)">
-<path d="M70 115C99 101 105 81 102 71c-1 11-7 18-17 22l-8-3-8 7-9-10 13-14 6-11 12-5 2-10 10 12c17 2 24 22 21 50-8-13-9-19-15-24 3 13 2 20 13 30H89c8-7 13-17 15-25-6 12-13 22-23 25Z"/>
-<path d="M104 54c18 3 28 16 29 33-4-8-7-10-12-15-3-8-8-13-17-18ZM73 119h46l-4 4H77z"/></g>
-<path fill="#111820" d="m68 75 15-9-6 11z"/>
-</svg>
+<defs><linearGradient id="gold" x1="0" y1="0" x2=".35" y2="1"><stop stop-color="#fff1bd"/><stop offset=".6" stop-color="#e9c085"/><stop offset="1" stop-color="#bd823e"/></linearGradient><radialGradient id="ink" cx=".44" cy=".34" r=".7"><stop stop-color="#204251"/><stop offset="1" stop-color="#091322"/></radialGradient></defs><rect width="192" height="192" rx="48" fill="url(#ink)"/><circle cx="96" cy="96" r="86" stroke="url(#gold)" stroke-width="2.6" fill="none"/><g transform="translate(19 24)"><g fill="url(#gold)">
+<path fill-rule="evenodd" d="M82 19q26 5 37 24c-8-8-17-11-24-13q18 10 23 32c-8-13-16-18-21-19 10 8 16 19 16 31-2 13-11 22-9 31l5 5H69q13-8 16-21c6-14 5-24 1-31 0 9-3 15-8 18-7 4-16 1-19 9l-4 8-11 3-10-10 4-11 22-23c0-6 4-13 9-16l-2-17 11 9 4-9Zm-7 30-12 6 6 2 6-8ZM42 81l-2 6 7-3 1-4ZM62 60 48 75l11-5q2-5 3-10Z"/>
+<path d="M51 112h60q4 0 4 6v3H47v-4q0-5 4-5Zm-7 13h74v5H44zM58 105h-6c12-9 26-12 32-29-2 17-11 21-12 29zM77 14q14-9 27 4l-16-3-5 3z"/>
+<path d="M118 103q18-24 8-52c20 29 2 49-8 52zm7-63c6 0 12 3 15 12-8-1-12-6-15-12zm8 24c5-10 11-13 15-13-1 9-9 13-15 13zm1 12q5-10 17-11c-3 9-9 11-17 11zm-2 13q10-11 18-9-6 10-18 9zm-6 12q10-9 20-6c-8 9-11 8-20 6zm-7 11c6-4 12-6 22-2-5 4-14 7-22 2z"/>
+<path d="M31 102Q7 81 28 48q-9 24 3 54ZM28 41Q19 40 13 53q8-1 15-12ZM20 65Q15 53 6 52q3 11 14 13Zm0 11Q10 65 3 66q6 10 17 10Zm3 13Q13 78 3 81q6 10 20 8zm7 12q-9-9-21-5c6 6 15 9 21 5zm9 10q-11-5-22-1c7 7 16 7 22 1z"/>
+</g></g></svg>

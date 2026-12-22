@@ -1,5 +1,11 @@
 extends Node3D
 ## The 3D scene, mouse controller and UI observe a single chess session.
+const Director = preload("res://battle/director.gd")
+var war := Director.new()
+const Touch = preload("res://scripts/touch.gd")
+var touch := Touch.new()
+const Online = preload("res://net/online.gd")
+var online := Online.new()
 const Studio = preload("res://scripts/atelier.gd")
 const HUD = preload("res://ui/hud.gd")
 const Session = preload("res://scripts/session.gd")
@@ -38,12 +44,19 @@ var prefs := {
 	"color": 0,
 	"fullscreen": false,
 	"finish": 0,
+	"skin": 0,
+	"army": 4,
+	"ambience": 0,
+	"fade": true,
+	"effects": 80,
+	"musicvol": 65,
 	"duration": 0,
 	"sfx": true,
 	"music": true,
 	"high": true,
 	"motion": true,
-	"auto": false
+	"auto": false,
+	"server": ""
 }
 var persist := not (
 	OS.is_debug_build()
@@ -66,6 +79,7 @@ var promote_dest := -1
 var dragged_move := false
 var test_side := 0
 var resize_pending := false
+var shutting_down := false
 var motion_timer := 0
 var prior_dialog := ""
 var hud_effect := CanvasLayer.new()
@@ -75,9 +89,12 @@ var prior_dialog_on_prompt := ""
 
 
 func _ready():
+	get_tree().auto_accept_quit = false
 	get_window().min_size = Vector2i(880, 550)
 	if persist:
 		_load_options()
+	if not Online.Link.valid_url(prefs.server):
+		prefs.server = ""
 	profile.open("user://player.json" if persist else "")
 	hud.player = profile
 	session.identity = profile.public_card()
@@ -97,6 +114,16 @@ func _ready():
 	hud.prefs = prefs
 	hud.requested.connect(_action)
 	hud.size_update.connect(_resized)
+	hud.audio_level.connect(
+		func(channel, value):
+			prefs[channel] = value
+			prefs["sfx" if channel == "effects" else "music"] = value > 0
+			if value > 0:
+				prefs.muted = false
+			sound.configure(prefs)
+			hud.update_icons()
+			_store_options()
+	)
 	session.started.connect(_begin)
 	session.moved.connect(_played)
 	session.finished.connect(_finished)
@@ -111,6 +138,11 @@ func _ready():
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	curtain.color = Color("060c13")
 	curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(war)
+	war.setup(self)
+	hud.war = war
+	add_child(online)
+	online.setup(self)
 	_preferences(false)
 	if prefs.fullscreen:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -137,6 +169,10 @@ func _load_options():
 	if prefs.duration not in session.TIMES:
 		prefs.duration = 0
 	prefs.finish = clampi(prefs.finish, 0, 2)
+	for field_name in ["skin", "army", "ambience"]:
+		prefs[field_name] = clampi(prefs[field_name], 0, 4)
+	for field_name in ["effects", "musicvol"]:
+		prefs[field_name] = clampi(prefs[field_name], 0, 100)
 	prefs.level = clampi(prefs.level, 1, 10)
 	prefs.color = clampi(prefs.color, 0, 2)
 
@@ -146,11 +182,35 @@ func _preferences(save := true):
 	studio.quality(prefs.high)
 	if render_cache:
 		render_cache.quality(prefs.high)
-	studio.change_finish(prefs.finish)
+	if not studio.tactical:
+		studio.change_finish(prefs.finish)
+		if prefs.skin != studio.skin:
+			studio.uniform_set(prefs.skin)
+			if hud.scene_name == "game":
+				_show_targets()
+			elif hud.scene_name == "catalog":
+				gallery.apply()
+		studio.room.set_process(prefs.motion and not render_cache)
+	else:
+		var changed: bool = studio.skin != prefs.army
+		studio.uniform_set(prefs.army)
+		war.arena.configure(prefs.high, not studio.fast)
+		if changed and hud.scene_name == "title":
+			if hud.dialog == "war_units":
+				war.parade()
+			elif hud.dialog not in ["war_deploy", "war_confirm_replace"]:
+				war.lobby()
+		elif hud.scene_name == "battle":
+			war._mark()
 	sound.configure(prefs)
 	camera.animated = prefs.motion and not render_cache
 	hud.update_icons()
-	if not save or not persist:
+	if save:
+		_store_options()
+
+
+func _store_options():
+	if not persist:
 		return
 	var cfg := ConfigFile.new()
 	for key in prefs:
@@ -213,12 +273,18 @@ func _home():
 	_clear_pointer()
 	selected = -1
 	targets.clear()
-	studio.menu_layout()
+	if hud.war_home:
+		war.lobby()
+	else:
+		war.classic()
+		studio.menu_layout()
 	title_time = 0.
 	_fade_in()
 
 
 func _begin():
+	if studio.tactical:
+		war.classic()
 	_end_finale()
 	report = null
 	hud.return_report = false
@@ -290,7 +356,7 @@ func _try_move(dest: int):
 
 func _submit(dest: int, p: int):
 	dragged_move = dragging
-	if not session.submit(selected, dest, p) or session.seat == -1:
+	if not session.submit(selected, dest, p) or session.seat == -1 or session.wire:
 		studio.snap(selected)
 		dragged_move = false
 	dragging = false
@@ -437,9 +503,9 @@ func _lost():
 
 func _offer_changed():
 	hud.draw_offer()
-	if session.state == session.State.FINISHED and session.rematch and hud.dialog == "result":
+	if session.state == session.State.FINISHED and hud.dialog == "result":
 		hud.outcome()
-	if session.offer and session.offer != session.seat:
+	if session.offer and session.offer != session.seat and session.seat != 2:
 		hud.set_hidden(false)
 		sound.hit("start")
 
@@ -503,6 +569,10 @@ func _review(ply: int):
 
 
 func _process(delta: float):
+	hud.update_dock(delta)
+	if hud.scene_name == "battle" or (hud.scene_name == "title" and hud.war_home):
+		war.process(delta)
+		return
 	if hud.scene_name == "title":
 		if hud.dialog == "find" and session.lan.update():
 			hud.browse(session.lan)
@@ -555,7 +625,9 @@ func _redraw():
 	var dia = hud.dialog
 	var err = hud.dialog_error
 	var address = hud.room_ip
-	if hud.scene_name == "title":
+	if hud.scene_name == "battle" or (hud.scene_name == "title" and hud.war_home):
+		war.redraw(dia)
+	elif hud.scene_name == "title":
 		hud.title()
 		studio.menu_shot(title_time)
 	elif hud.scene_name == "catalog":
@@ -564,6 +636,10 @@ func _redraw():
 	else:
 		hud.game_view(session, camera.view_name, camera.side)
 		camera.dirty = true
+	if dia.begins_with("net_"):
+		online.ui.redraw(dia)
+	if online.notice:
+		online.ui.connection(online.notice)
 	match dia:
 		"solved":
 			hud.puzzle_result()
@@ -649,6 +725,15 @@ func _resume():
 
 
 func _back():
+	if hud.dialog.begins_with("net_"):
+		online.back()
+		return
+	if hud.dialog.begins_with("war_"):
+		war.back()
+		return
+	if hud.dialog == "settings" and prior_dialog == "war_menu":
+		war.screen.pause()
+		return
 	match hud.dialog:
 		"report":
 			_cancel_search()
@@ -722,6 +807,8 @@ func _toggle_history():
 
 
 func _catalog(index: int, color: int, pattern: bool):
+	if studio.tactical:
+		war.classic()
 	_clear_pointer()
 	gallery.select(index, color, pattern)
 	hud.catalog(gallery)
@@ -774,6 +861,16 @@ func _action(key: String):
 	if key == "draw_menu":
 		key = "draw"
 	sound.hit("switch")
+	if key.begins_with("net_"):
+		online.action(key.trim_prefix("net_"))
+		return
+	if key == "classic" or key == "war_title":
+		hud.war_home = key == "war_title"
+		_home()
+		return
+	if key.begins_with("war_") or (hud.scene_name == "battle" and key == "menu"):
+		war.action(key.trim_prefix("war_"))
+		return
 	match key:
 		"catalog":
 			_catalog(2, 1, false)
@@ -888,7 +985,10 @@ func _action(key: String):
 		"yes_exit":
 			_shutdown()
 		"yes_leave", "home":
-			_home()
+			if online.entered:
+				online.exit()
+			else:
+				_home()
 		"yes_restart":
 			session.local(session.control, session.bot, session.bot_level)
 		"yes_resign", "yes_draw", "accept", "decline":
@@ -976,11 +1076,19 @@ func _action(key: String):
 					prefs.color = index
 					hud.computer()
 					return
+				"audio":
+					prefs.muted = index == 0
+				"tab":
+					hud.option_tab = index
+					hud.options()
+					return
+				"skin", "army", "ambience":
+					prefs[key.get_slice("_", 0)] = index
 				"limit":
 					prefs.duration = session.TIMES[index]
 				"theme":
 					prefs.finish = index
-				"sfx", "music", "gfx", "motion", "auto":
+				"sfx", "music", "gfx", "motion", "auto", "fade":
 					var setting = key.get_slice("_", 0)
 					prefs["high" if setting == "gfx" else setting] = bool(index)
 					if setting in ["music", "sfx"] and index:
@@ -1001,6 +1109,12 @@ func _pixel(where: Vector2) -> Vector2:
 
 
 func _input(event: InputEvent):
+	hud.last_activity = Time.get_ticks_msec()
+	if touch.handle(self, event):
+		return
+	if hud.scene_name == "battle" and not event is InputEventKey:
+		war.pointer(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if _key(event):
 			get_viewport().set_input_as_handled()
@@ -1072,6 +1186,8 @@ func _hover(i: int):
 
 
 func _key(e: InputEventKey) -> bool:
+	if hud.scene_name == "battle" and not hud.dialog and e.keycode not in [KEY_M, KEY_F11]:
+		return war.key(e)
 	if e.keycode == KEY_ESCAPE:
 		if finale and not hud.dialog:
 			_end_finale()
@@ -1148,6 +1264,11 @@ func _key(e: InputEventKey) -> bool:
 
 
 func _unhandled_input(event: InputEvent):
+	if touch.synthesized(event):
+		return
+	if hud.scene_name == "battle":
+		war.input(event)
+		return
 	if hud.scene_name == "catalog" and event is InputEventMouseButton and event.pressed:
 		if event.button_index in [1, 2] and not gallery.diagram:
 			rotate_button = event.button_index
@@ -1256,8 +1377,16 @@ func _coach_reply(kind: String, ply: int, code: String, score: int):
 
 
 func _shutdown():
+	if shutting_down:
+		return
+	shutting_down = true
 	if session.state == session.State.LIVE:
 		_save_game()
+	if online.entered:
+		online.exit("quit")
+		var deadline := Time.get_ticks_msec() + 1300
+		while online.entered and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
 	session.close()
 	sound.stop_all()
 	get_tree().quit()
@@ -1267,4 +1396,8 @@ func _notification(what):
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
 		_shutdown()
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and is_node_ready():
-		_clear_pointer()
+		touch.reset()
+		if hud.scene_name == "battle":
+			war._clear_pointer()
+		else:
+			_clear_pointer()

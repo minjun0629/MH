@@ -11,6 +11,11 @@ const Profile = preload("res://scripts/profile.gd")
 var identity := Profile.card({})
 var opponent := Profile.card({})
 var players := {}
+var wire
+var ranked := false
+var rating_change := 0
+var can_again := true
+var watchers := 0
 const Pace = preload("res://scripts/pace.gd")
 const TIMES = Pace.IDS
 const Rooms = preload("res://scripts/rooms.gd")
@@ -63,7 +68,7 @@ func _process(_dt: float):
 	if state != State.LIVE:
 		return
 	_tick(now)
-	if seat == 1 and now - last_sent >= 1500 and state == State.LIVE:
+	if not wire and seat == 1 and now - last_sent >= 1500 and state == State.LIVE:
 		last_sent = now
 		_sync_clock.rpc_id(remote_id, match_id, game.moves.size(), elapsed[1], elapsed[-1])
 
@@ -74,7 +79,7 @@ func _tick(now: int):
 	if not paused:
 		elapsed[game.turn] += maxi(0, now - last_tick) * .001
 	last_tick = now
-	if seconds > 0 and seat != -1 and elapsed[game.turn] >= seconds:
+	if not wire and seconds > 0 and seat != -1 and elapsed[game.turn] >= seconds:
 		elapsed[game.turn] = float(seconds)
 		if not game.has_mating_material(-game.turn):
 			_finish(0, "시간 초과 · 기물 부족")
@@ -95,6 +100,11 @@ func time_label(color: int) -> String:
 
 
 func close():
+	wire = null
+	can_again = true
+	ranked = false
+	rating_change = 0
+	watchers = 0
 	puzzle = null
 	archived = false
 	players.clear()
@@ -263,7 +273,65 @@ func restore(data: Dictionary):
 	started.emit()
 
 
+func receive_clock(clocks: Array):
+	elapsed = {1: float(clocks[0]), -1: float(clocks[1])}
+	last_tick = Time.get_ticks_msec()
+
+
+func online_state(packet: Dictionary, link, fresh: bool) -> bool:
+	# On resume validate all missing plies in sequence. Normal play only
+	# needs one legal move check, with the prefix checked by Link.
+	if fresh:
+		close()
+		wire = link
+		seat = packet.side
+		control = packet.map
+		seconds = Pace.base(control)
+		match_id = packet.round
+		join_code = packet.code
+		save_id = Crypto.new().generate_random_bytes(12).hex_encode()
+		before_moves.clear()
+		game = Rules.new()
+		state = State.LIVE
+		paused = false
+	var was_done := state == State.FINISHED
+	var count := game.records.size()
+	var updates: int = packet.line.size() - count
+	if updates < 0:
+		return false
+	for n in range(count, packet.line.size()):
+		if not game.play_uci(packet.line[n]):
+			return false
+	if game.result and (game.winner != packet.winner or game.result != packet.result):
+		return false
+	players = {1: packet.white, -1: packet.black}
+	watchers = packet.watch
+	ranked = packet.ranked
+	rating_change = packet.delta
+	var refresh: bool = offer != packet.draw or rematch != packet.again or can_again != packet.can_again
+	offer = packet.draw
+	rematch = packet.again
+	can_again = packet.can_again
+	receive_clock(packet.clock)
+	game.result = packet.result
+	game.winner = packet.winner
+	if game.result:
+		state = State.FINISHED
+	if fresh or updates > 1:
+		started.emit()
+	elif updates == 1:
+		var last: Dictionary = game.records.back()
+		moved.emit(last.a, last.b, last.capture != 0)
+	if state == State.FINISHED and not was_done:
+		finished.emit()
+	elif refresh:
+		offer_changed.emit()
+	return true
+
+
 func can_move() -> bool:
+	if wire and (wire.sent or wire.returning or wire.active.get("missing", 0)):
+		return false
 	if puzzle and puzzle.side != game.turn:
 		return false
 	return state == State.LIVE and not paused and bot != game.turn and (seat == 0 or seat == game.turn)
@@ -282,6 +350,11 @@ func submit(a: int, b: int, p := 5) -> bool:
 	if puzzle and not puzzle.correct(a, b, p):
 		missed.emit()
 		return false
+	if wire:
+		if b not in game.legal(a) or p not in [2, 3, 4, 5]:
+			return false
+		var suffix := Rules.LETTER[p].to_lower() if game.promotes(a, b) else ""
+		return wire.play(game.coord(a) + game.coord(b) + suffix)
 	if seat == -1:
 		if b not in game.legal(a) or p not in [2, 3, 4, 5]:
 			return false
@@ -363,6 +436,10 @@ func action(verb: String):
 	if archived or puzzle:
 		return
 	if state not in [State.LIVE, State.FINISHED]:
+		return
+	if wire:
+		if seat != 2 and (verb != "rematch" or can_again):
+			wire.event("again" if verb == "rematch" else verb)
 		return
 	if seat == -1:
 		_opponent.rpc_id(1, match_id, game.moves.size(), verb)

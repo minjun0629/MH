@@ -17,13 +17,34 @@ var points := 0
 var force_native := false
 var engine_name := "Stockfish 11"
 
+const WINDOWS_ENGINE := "res://engine/stockfish.exe"
 
-func executable() -> String:
+
+func _windows_engine() -> String:
+	# UCI is a separate executable. Keep a verified local copy when running
+	# the single-file Windows export, even from a read-only game folder.
+	var payload := FileAccess.get_file_as_bytes(WINDOWS_ENGINE)
+	if payload.is_empty():
+		return ""
+	var path := ProjectSettings.globalize_path("user://stockfish-11-x64.exe")
+	if FileAccess.file_exists(path) and FileAccess.get_file_as_bytes(path) == payload:
+		return path
+	var output := FileAccess.open(path, FileAccess.WRITE)
+	if output == null:
+		return ""
+	output.store_buffer(payload)
+	output.close()
+	return path if FileAccess.get_file_as_bytes(path) == payload else ""
+
+
+func executable(prepare := true) -> String:
 	var user_path := OS.get_environment("AURUM_STOCKFISH")
 	if user_path.is_absolute_path() and FileAccess.file_exists(user_path):
 		return user_path
 	if Engine.get_architecture_name() != "x86_64" or OS.get_name() not in ["Linux", "Windows"]:
 		return ""
+	if OS.has_feature("windows") and not OS.has_feature("editor") and FileAccess.file_exists(WINDOWS_ENGINE):
+		return _windows_engine() if prepare else WINDOWS_ENGINE
 	var folder := OS.get_executable_path().get_base_dir().path_join("engine")
 	if OS.has_feature("editor"):
 		folder = ProjectSettings.globalize_path("res://engine")
@@ -32,7 +53,7 @@ func executable() -> String:
 
 
 func _ready():
-	disabled = executable().is_empty()
+	disabled = executable(false).is_empty()
 	if disabled:
 		engine_name = "Aurum"
 	set_process(false)

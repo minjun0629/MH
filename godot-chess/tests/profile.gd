@@ -18,6 +18,7 @@ func check(ok: bool, desc: String):
 func run():
 	var m = load("res://main.tscn").instantiate()
 	root.add_child(m)
+	m._action("classic")
 	m.prefs.motion = false
 	m._preferences(false)
 	var path = "user://test-profile-%s/" % Time.get_ticks_usec()

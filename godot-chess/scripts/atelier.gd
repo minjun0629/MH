@@ -2,6 +2,11 @@
 extends Node3D
 ## One camera rig for the landing shot, game, orbit and analysis view.
 signal frame_changed
+const Armory = preload("res://scripts/armory.gd")
+var armory := Armory.new()
+var skin := 0
+var tactical := false
+@onready var classic_table := Node3D.new()
 const Workshop = preload("res://scripts/workshop.gd")
 const PIECE_SCENES = [
 	null,
@@ -75,6 +80,7 @@ func assemble():
 	_load_meshes()
 	add_child(root_board)
 	_board()
+	add_child(classic_table)
 	_table()
 	add_child(room)
 	room.build(w)
@@ -258,20 +264,53 @@ func _board():
 
 func _table():
 	var leather := w.surface("18282c", .03, .84, 2)
-	w.turned(self, Vector3.ZERO, [9.8, -.99, 9.8, -.56, 9.71, -.47, 0., -.47], leather, 128)
+	w.turned(classic_table, Vector3.ZERO, [9.8, -.99, 9.8, -.56, 9.71, -.47, 0., -.47], leather, 128)
 	for r in [6.58, 6.63, 7.05, 7.09, 9.22, 9.34]:
-		w.ring(self, Vector3(0, -.469, 0), r, .012 if r == 6.58 or r == 7.09 else .005, w.bronze(), 192)
+		w.ring(
+			classic_table, Vector3(0, -.469, 0), r, .012 if r == 6.58 or r == 7.09 else .005, w.bronze(), 192
+		)
 	w.turned(
-		self,
+		classic_table,
 		Vector3.ZERO,
 		[9.78, -1., 9.93, -.88, 9.93, -.67, 9.86, -.53, 9.72, -.465, 9.39, -.465, 9.376, -.48],
 		w.walnut(),
 		144
 	)
-	w.ring(self, Vector3(0, -.461, 0), 9.39, .031, w.brass(), 144)
+	w.ring(classic_table, Vector3(0, -.461, 0), 9.39, .031, w.brass(), 144)
+
+
+func uniform_set(index: int, rebuild := true):
+	if index == skin:
+		return
+	finish_motion()
+	skin = clampi(index, 0, 4)
+	hits.clear()
+	if rebuild and not pieces.is_empty():
+		var layout := []
+		layout.resize(81 if tactical else 64)
+		layout.fill(0)
+		for i in pieces:
+			if i < layout.size():
+				layout[i] = pieces[i].get_meta("code")
+		populate(layout)
+	reflect()
+
+
+func battlefield(enabled: bool):
+	tactical = enabled
+	lens.set_shader_parameter("aerial", 1. if enabled else 0.)
+	root_board.visible = not enabled
+	classic_table.visible = not enabled
+	room.visible = not enabled
+	room.set_process(not enabled and not fast)
+	cam.far = 170. if enabled else 100.
+	key.directional_shadow_max_distance = 34. if enabled else 28.
+	reflect()
 
 
 func square(i: int) -> Vector3:
+	if tactical:
+		return Vector3(i % 9 - 4., 0., 4. - i / 9)
 	return Vector3(i % 8 - 3.5, 0., 3.5 - i / 8)
 
 
@@ -279,26 +318,19 @@ func spawn_piece(code: int, index: int) -> MeshInstance3D:
 	var kind := absi(code)
 	var m := MeshInstance3D.new()
 	m.name = "Man_%d" % index
-	m.mesh = meshes[kind]
+	m.mesh = armory.mesh(kind) if skin == 4 else meshes[kind]
 	m.position = square(index)
 	m.scale = Vector3.ONE * unit_size
 	m.layers = PIECE_MASK
 	m.set_meta("code", code)
 	for surface in m.mesh.get_surface_count():
-		var material: Material
-		match m.mesh.surface_get_material(surface).resource_name:
-			"Aureate":
-				material = w.brass()
-			"Onyx":
-				material = w.surface("140f0a", .2, .38)
-			"Antique":
-				material = w.bronze()
-			_:
-				material = w.surface("f7e4bf", .018, .24, 0) if code > 0 else w.surface("24334a", .14, .215, 0)
-		m.set_surface_override_material(surface, material)
+		var type: String = m.mesh.surface_get_material(surface).resource_name
+		m.set_surface_override_material(surface, armory.material(w, type, code > 0, skin, tactical))
+	if skin == 4 and kind != 2:
+		m.rotation.y = PI if code > 0 else 0.
 	if kind == 2:
 		m.rotation.y = (.31 if index % 8 < 4 else PI - .31) * sign(code)
-	if kind == 3:
+	if kind == 3 and skin != 4:
 		m.rotation.y = .15 if code > 0 else PI + .15
 	add_child(m)
 	var shade := ShaderMaterial.new()
@@ -317,7 +349,7 @@ func populate(board: Array):
 		n.queue_free()
 	pieces.clear()
 	shades.clear()
-	for i in 64:
+	for i in board.size():
 		if board[i]:
 			spawn_piece(board[i], i)
 	reflect()
@@ -481,6 +513,10 @@ func floor_at(screen_position: Vector2):
 
 func square_at(screen_position: Vector2) -> int:
 	var p = floor_at(screen_position)
+	if tactical:
+		if p == null or absf(p.x) >= 4.5 or absf(p.z) >= 4.5:
+			return -1
+		return floori(p.x + 4.5) + 9 * floori(4.5 - p.z)
 	if p == null or absf(p.x) >= 4. or absf(p.z) >= 4.:
 		return -1
 	return clampi(floori(p.x + 4.), 0, 7) + 8 * clampi(floori(4. - p.z), 0, 7)

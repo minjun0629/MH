@@ -95,13 +95,6 @@ static func icon(parent: Node, rect: Rect2, key: String, color := TEXT) -> Textu
 	return node
 
 
-static func diamond(parent: Node, center: Vector2, width: float, color := GOLD) -> Panel:
-	var item := block(parent, Rect2(center - Vector2.ONE * width * .5, Vector2.ONE * width), color)
-	item.pivot_offset = Vector2.ONE * width * .5
-	item.rotation = PI * .25
-	return item
-
-
 static func gradient(parent: Node, rect: Rect2, colors: Array, stops: Array, vertical := false) -> TextureRect:
 	var gradient_color := Gradient.new()
 	gradient_color.colors = PackedColorArray(colors)

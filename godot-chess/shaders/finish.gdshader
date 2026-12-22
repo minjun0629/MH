@@ -51,7 +51,21 @@ void fragment(){
 	} else {
 		grain = texture(surfaces,vec2(local.x+local.z,local.y-local.z*.3)*.52).rgb;
 		base *= .918+grain.r*.116+grain.b*.044;
-		if(finish==0){
+		if(finish==5){
+			vec3 stone = texture(surfaces, (local.xz + local.y * vec2(.53,.27)) * 1.83).rgb;
+			float vein = 1. - smoothstep(.004, .022, abs(stone.r + grain.g*.32 - .68));
+			base = mix(base * (.74 + stone.r*.43),vec3(.82,.64,.36),vein * .6);
+		}
+		if(finish==7) {
+			float leaf=texture(surfaces, local.zy*4.2 + local.x*.29).g;
+			base*=.94+.16*leaf;
+			g+=.075*leaf;
+		}
+		if(finish==8){
+			g+=.08*grain.g;
+			base *= .85 + .24 * grain.b;
+		}
+		if(finish==0 || finish>=5){
 			ao*=.61+.39*smoothstep(.0,.56,local.y);
 			ao*=.78+.22*smoothstep(-.99,.02,N.y);
 		}
@@ -76,6 +90,24 @@ void fragment(){
 		ceramic+=ebony*reflection*reflection*.07;
 	}
 	EMISSION = ao*mix(ceramic,metal_color,metal);
+	if(finish==5){
+		EMISSION += reflection*reflection*(.42+rim*.5);
+	}
+	if(finish==6){
+		// Sample the environment along three refracted rays. The varying
+		// thickness keeps the silhouette legible on a crowded board.
+		vec3 T = refract(-V,N,.70);
+		vec2 q = vec2(atan(T.z,T.x+.00001)*.159155+.5,.5-T.y*.498);
+		float bend = (grain.r-.5)*.071;
+		vec3 across=vec3(textureLod(atelier,q+bend+.009,1.8).r,
+			textureLod(atelier,q+bend,1.8).g, textureLod(atelier,q+bend-.009,1.8).b);
+		float ribs = pow(abs(sin((local.y*.62+local.x+local.z*.15)*21.+N.y*7.)),19.);
+		EMISSION = ao * (base*(.26+across*.83)+reflection*(.34+rim*.46)+rim*base*.86+
+			base*ribs*.26+glint*1.14);
+		base*=.55;
+	}
+	if(finish==8) EMISSION+=ao*(reflection*reflection*.094 + rim*.088*cool);
+	if(finish==9) EMISSION=base*(1.08+rim*.33)+reflection*.26;
 	EMISSION += selected*vec3(.94,.55,.16)*(.045+.36*rim);
 	ALBEDO = base*ao;
 	ROUGHNESS = g;

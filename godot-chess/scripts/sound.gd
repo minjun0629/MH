@@ -26,7 +26,8 @@ func configure(data: Dictionary):
 	prefs = data
 	if not available:
 		return
-	if not prefs.music or prefs.muted:
+	theme.volume_db = -14. + linear_to_db(maxf(.001, prefs.musicvol * .01))
+	if not prefs.music or prefs.muted or prefs.musicvol <= 0:
 		theme.stream_paused = true
 	else:
 		theme.stream_paused = false
@@ -40,7 +41,7 @@ func hit(key: String, loudness := -7.):
 	var player: AudioStreamPlayer = voices[cursor]
 	cursor = (cursor + 1) % voices.size()
 	player.stream = cues[key]
-	player.volume_db = loudness
+	player.volume_db = loudness + linear_to_db(maxf(.001, prefs.effects * .01))
 	player.pitch_scale = randf_range(.94, 1.052) if key in ["lift", "place", "take", "switch"] else 1.
 	player.play()
 
