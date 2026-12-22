@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+[ext_resource type="SpriteFrames" path="res://ATUS_Final_Assets/godot/sprite_frames/panda_boss_with_fx.tres" id="1"]
+[node name="panda_boss" type="AnimatedSprite2D"]
+texture_filter = 1
+sprite_frames = ExtResource("1")
+animation = &"idle"
+autoplay = "idle"
+centered = false
+offset = Vector2(-192,-288)

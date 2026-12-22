@@ -1,0 +1,177 @@
+[gd_scene format=3 uid="uid://1m65aoikxb26"]
+
+[ext_resource type="Script" uid="uid://bg3i31v6f5nfe" path="res://main.gd" id="1_0xm2m"]
+[ext_resource type="PackedScene" uid="uid://55c4b64vxbjj" path="res://RelicSlot.tscn" id="1_ig7tw"]
+[ext_resource type="PackedScene" uid="uid://dvpyu827ksuco" path="res://EnemySlot.tscn" id="2_h2yge"]
+[ext_resource type="PackedScene" path="res://ATUS_Final_Assets/godot/scenes/characters/player.tscn" id="4_player"]
+
+[node name="Node2D" type="Node2D" unique_id=554240805]
+script = ExtResource("1_0xm2m")
+
+[node name="BattleUI" type="Control" parent="." unique_id=55077936]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 1152.0
+offset_bottom = 648.0
+
+[node name="TopUI" type="Control" parent="BattleUI" unique_id=334396782]
+anchors_preset = 0
+offset_right = 1152.0
+offset_bottom = 400.0
+
+[node name="PlayerActor" parent="BattleUI/TopUI" unique_id=799301071 instance=ExtResource("4_player")]
+position = Vector2(280, 400)
+
+[node name="PlayerStatus" type="Control" parent="BattleUI/TopUI" unique_id=586739685]
+anchors_preset = 0
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 320.0
+offset_bottom = 120.0
+
+[node name="PlayerHPBar" type="ProgressBar" parent="BattleUI/TopUI/PlayerStatus" unique_id=1008314612]
+layout_mode = 0
+offset_right = 300.0
+offset_bottom = 30.0
+max_value = 20.0
+value = 20.0
+
+[node name="PlayerHPLabel" type="Label" parent="BattleUI/TopUI/PlayerStatus" unique_id=290501498]
+layout_mode = 0
+offset_top = 40.0
+offset_right = 300.0
+offset_bottom = 70.0
+text = "플레이어 HP : 20 / 20"
+
+[node name="EnemySlot" parent="BattleUI/TopUI" unique_id=395196509 instance=ExtResource("2_h2yge")]
+layout_mode = 0
+offset_left = 1005.0
+offset_top = 174.0
+offset_right = 1101.0
+offset_bottom = 286.0
+
+[node name="SelectedEnemyHpLabel" type="Label" parent="BattleUI/TopUI" unique_id=40046920]
+layout_mode = 0
+offset_left = 1002.0
+offset_top = 1.0
+offset_right = 1042.0
+offset_bottom = 24.0
+
+[node name="SelectedEnemyHpBar" type="ProgressBar" parent="BattleUI/TopUI" unique_id=424818889]
+layout_mode = 0
+offset_left = 842.0
+offset_top = 101.0
+offset_right = 1090.0
+offset_bottom = 113.0
+mouse_filter = 2
+show_percentage = false
+
+[node name="AttackMenu" type="HBoxContainer" parent="BattleUI/TopUI" unique_id=326169220]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 90.0
+offset_right = 174.0
+offset_bottom = 130.0
+
+[node name="HeavyAttackButton" type="Button" parent="BattleUI/TopUI/AttackMenu" unique_id=1690817366]
+layout_mode = 2
+text = "강공격[e]"
+
+[node name="HeavyCooldownLabel" type="Label" parent="BattleUI/TopUI/AttackMenu/HeavyAttackButton" unique_id=243238192]
+layout_mode = 0
+offset_left = 37.0
+offset_right = 77.0
+offset_bottom = 23.0
+horizontal_alignment = 2
+
+[node name="UltimateAttackButton" type="Button" parent="BattleUI/TopUI/AttackMenu" unique_id=1022598171]
+layout_mode = 2
+text = "궁극기[r]"
+
+[node name="BottomUI" type="Control" parent="BattleUI" unique_id=651902008]
+anchors_preset = 0
+offset_top = 400.0
+offset_right = 1152.0
+offset_bottom = 648.0
+
+[node name="InventoryPanel" type="Panel" parent="BattleUI/BottomUI" unique_id=250311013]
+layout_mode = 0
+offset_right = 1152.0
+offset_bottom = 248.0
+
+[node name="ScrollContainer" type="ScrollContainer" parent="BattleUI/BottomUI/InventoryPanel" unique_id=1550622378]
+layout_mode = 0
+offset_left = 10.0
+offset_top = 10.0
+offset_right = 1142.0
+offset_bottom = 238.0
+
+[node name="RelicGrid" type="GridContainer" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer" unique_id=151835984]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 8
+
+[node name="RelicSlot" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=177832038 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot9" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=1809467552 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot10" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=1137858605 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot11" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=171388868 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot12" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=1473097541 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot13" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=1779702556 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot14" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=726668568 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot15" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=406373370 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot16" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=1168965104 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot2" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=615431701 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot3" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=1069203276 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot4" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=777095225 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot5" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=1764105909 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot6" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=429702085 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot7" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=2135510790 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="RelicSlot8" parent="BattleUI/BottomUI/InventoryPanel/ScrollContainer/RelicGrid" unique_id=1646926707 instance=ExtResource("1_ig7tw")]
+layout_mode = 2
+
+[node name="ConfirmRelicButton" type="Button" parent="BattleUI/BottomUI/InventoryPanel" unique_id=997008925]
+layout_mode = 0
+offset_left = 1080.0
+offset_top = -27.0
+offset_right = 1152.0
+offset_bottom = 4.0
+text = "선택완료"
+
+[node name="InventoryHandle" type="Button" parent="BattleUI/BottomUI" unique_id=119012640]
+layout_mode = 0
+offset_left = 450.0
+offset_top = -30.0
+offset_right = 702.0
+offset_bottom = 1.0
+text = "▲ 유물 인벤토리"

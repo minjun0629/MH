@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+[ext_resource type="SpriteFrames" path="events.tres" id="1"]
+[ext_resource type="Script" path="../event_once.gd" id="2"]
+[node name="EventProp" type="AnimatedSprite2D"]
+texture_filter = 1
+offset = Vector2(0, -32)
+sprite_frames = ExtResource("1")
+animation = &"idle"
+script = ExtResource("2")
