@@ -2,9 +2,17 @@ extends Node
 ## Only the host commits moves, decides clocks and accepts draw/rematch offers.
 ## No arbitrary nodes, methods or serialized objects travel over the network.
 const Rules = preload("res://rules.gd")
+const Challenge = preload("res://scripts/challenge.gd")
+var puzzle: Challenge
+signal missed
 const PORT = 24680
-const PROTOCOL = 2
-const TIMES = [0, 180, 300, 600, 900]
+const PROTOCOL = 4
+const Profile = preload("res://scripts/profile.gd")
+var identity := Profile.card({})
+var opponent := Profile.card({})
+var players := {}
+const Pace = preload("res://scripts/pace.gd")
+const TIMES = Pace.IDS
 const Rooms = preload("res://scripts/rooms.gd")
 var lan := Rooms.new(PROTOCOL, TIMES)
 signal started
@@ -18,10 +26,16 @@ signal rewound
 enum State { IDLE, WAITING, LIVE, FINISHED, LOST }
 var state := State.IDLE
 var game := Rules.new()
+var bot := 0
+var bot_level := 5
 var seat := 0
 var peer: ENetMultiplayerPeer
 var remote_id := 0
 var seconds := 0
+var control := 0
+var join_code := ""
+var save_id := ""
+var archived := false
 var elapsed := {1: 0., -1: 0.}
 var before_moves := []
 var offer := 0
@@ -43,7 +57,7 @@ func _ready():
 func _process(_dt: float):
 	var now := Time.get_ticks_msec()
 	if state == State.WAITING and seat == 1:
-		lan.answer(seconds)
+		lan.answer(control)
 	if state == State.WAITING and seat == -1 and now - wait_started > 12000:
 		_failed()
 	if state != State.LIVE:
@@ -81,6 +95,12 @@ func time_label(color: int) -> String:
 
 
 func close():
+	puzzle = null
+	archived = false
+	players.clear()
+	opponent = Profile.card({})
+	save_id = ""
+	bot = 0
 	lan.stop()
 	state = State.IDLE
 	seat = 0
@@ -100,23 +120,41 @@ func close():
 	rematch = 0
 
 
-func local(duration: int):
+func local(duration: int, computer := 0, strength := 5):
 	close()
+	bot = clampi(computer, -1, 1)
+	bot_level = clampi(strength, 1, 10)
 	_begin(duration, match_id + 1)
 
 
-func open_room(side: int, address: String, duration: int) -> Error:
+func training(which := -1):
+	close()
+	puzzle = Challenge.new(which)
+	_begin(0, match_id + 1)
+
+
+func puzzle_reply():
+	if not puzzle or puzzle.side == game.turn or paused or state != State.LIVE:
+		return
+	var args = puzzle.expected()
+	if args.size() == 3:
+		_commit(args[0], args[1], args[2])
+
+
+func open_room(side: int, address: String, duration: int, expected_code := "") -> Error:
 	if side not in [1, -1] or duration not in TIMES:
 		return ERR_INVALID_PARAMETER
 	if side == -1 and not address.is_valid_ip_address():
 		return ERR_INVALID_PARAMETER
 	close()
+	join_code = expected_code
 	peer = ENetMultiplayerPeer.new()
 	var err := peer.create_server(PORT, 1) if side == 1 else peer.create_client(address, PORT)
 	if err != OK:
 		peer = null
 		return err
-	seconds = duration
+	control = duration
+	seconds = Pace.base(duration)
 	seat = side
 	state = State.WAITING
 	wait_started = Time.get_ticks_msec()
@@ -133,7 +171,7 @@ func _peer_entered(id: int):
 		remote_id = id
 	elif seat == -1 and id == 1:
 		remote_id = 1
-		_ready_for_game.rpc_id(1, PROTOCOL)
+		_ready_for_game.rpc_id(1, PROTOCOL, join_code, identity)
 
 
 func _peer_left(id: int):
@@ -163,30 +201,38 @@ func _guest() -> bool:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _ready_for_game(version: int):
+func _ready_for_game(version: int, requested: String, guest: Dictionary):
 	if not _guest() or state != State.WAITING:
 		return
-	if version != PROTOCOL:
+	if version != PROTOCOL or (requested != "" and requested != lan.code):
 		peer.disconnect_peer(remote_id)
 		return
+	opponent = Profile.card(guest)
 	_start_both()
 
 
 func _start_both():
 	var id := match_id + 1
 	if seat == 1:
-		_begin.rpc_id(remote_id, seconds, id)
-	_begin(seconds, id)
+		_begin.rpc_id(remote_id, control, id, identity)
+	_begin(control, id)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _begin(duration: int, id: int):
+func _begin(duration: int, id: int, host: Dictionary = {}):
 	if duration not in TIMES:
 		return
 	lan.stop()
+	if seat == -1:
+		opponent = Profile.card(host)
+	if seat:
+		players = {seat: identity, -seat: opponent}
 	match_id = id
-	game = Rules.new()
-	seconds = duration
+	archived = false
+	save_id = Crypto.new().generate_random_bytes(12).hex_encode()
+	game = puzzle.game if puzzle else Rules.new()
+	control = duration
+	seconds = Pace.base(duration)
 	elapsed = {1: 0., -1: 0.}
 	last_tick = Time.get_ticks_msec()
 	last_sent = last_tick
@@ -198,12 +244,43 @@ func _begin(duration: int, id: int):
 	started.emit()
 
 
+func restore(data: Dictionary):
+	close()
+	var item: Dictionary = data.details
+	match_id += 1
+	game = data.game
+	archived = data.done
+	save_id = item.id
+	bot = int(item.bot)
+	bot_level = int(item.level)
+	control = int(item.control)
+	seconds = Pace.base(control)
+	elapsed = {1: float(item.elapsed[0]), -1: float(item.elapsed[1])}
+	before_moves = data.snapshots
+	last_tick = Time.get_ticks_msec()
+	paused = false
+	state = State.FINISHED if archived else State.LIVE
+	started.emit()
+
+
 func can_move() -> bool:
-	return state == State.LIVE and not paused and (seat == 0 or seat == game.turn)
+	if puzzle and puzzle.side != game.turn:
+		return false
+	return state == State.LIVE and not paused and bot != game.turn and (seat == 0 or seat == game.turn)
+
+
+func computer_move(code: String) -> bool:
+	if seat or state != State.LIVE or paused or bot != game.turn:
+		return false
+	var args := game.parse_move(code)
+	return not args.is_empty() and _commit(args[0], args[1], args[2])
 
 
 func submit(a: int, b: int, p := 5) -> bool:
 	if not can_move():
+		return false
+	if puzzle and not puzzle.correct(a, b, p):
+		missed.emit()
 		return false
 	if seat == -1:
 		if b not in game.legal(a) or p not in [2, 3, 4, 5]:
@@ -226,7 +303,10 @@ func _commit(a: int, b: int, p: int) -> bool:
 	_tick(Time.get_ticks_msec())
 	if state != State.LIVE or not game.play(a, b, p):
 		return false
+	if puzzle:
+		puzzle.step += 1
 	before_moves.append(elapsed.duplicate())
+	elapsed[-game.turn] -= Pace.increment(control)
 	if seat == 1:
 		_accepted.rpc_id(remote_id, match_id, game.moves.size() - 1, a, b, p, elapsed[1], elapsed[-1])
 	_after_move(a, b)
@@ -265,22 +345,29 @@ func _sync_clock(id: int, ply: int, white: float, black: float):
 
 
 func undo():
-	if seat != 0 or state not in [State.LIVE, State.FINISHED] or not game.undo():
+	if puzzle:
+		return
+	if archived or seat != 0 or state not in [State.LIVE, State.FINISHED] or not game.undo():
 		return
 	state = State.LIVE
 	paused = false
 	elapsed = before_moves.pop_back()
+	if bot and game.turn == bot and not game.records.is_empty():
+		game.undo()
+		elapsed = before_moves.pop_back()
 	last_tick = Time.get_ticks_msec()
 	rewound.emit()
 
 
 func action(verb: String):
+	if archived or puzzle:
+		return
 	if state not in [State.LIVE, State.FINISHED]:
 		return
 	if seat == -1:
 		_opponent.rpc_id(1, match_id, game.moves.size(), verb)
 	else:
-		_decide(verb, game.turn if seat == 0 else 1)
+		_decide(verb, -bot if bot else (game.turn if seat == 0 else 1))
 
 
 @rpc("any_peer", "call_remote", "reliable")

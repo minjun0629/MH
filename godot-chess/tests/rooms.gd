@@ -53,6 +53,11 @@ func until(test: Callable, desc: String):
 func run():
 	white = make_player("Host")
 	black = make_player("Guest")
+	white.profile.nickname = "은하"
+	black.profile.nickname = "별빛"
+	black.profile.avatar = 3
+	for app in [white, black]:
+		app.session.identity = app.profile.public_card()
 	await process_frame
 	click(white, "online")
 	click(white, "create")
@@ -68,6 +73,14 @@ func run():
 		quit(1)
 		return
 	verify(white.hud.seat == 1 and black.hud.seat == -1 and black.camera.side == -1, "Seat and perspective")
+	verify(
+		(
+			white.session.players[-1].name == "별빛"
+			and white.session.players[-1].avatar == 3
+			and black.session.players[1].name == "은하"
+		),
+		"Public identity exchanged"
+	)
 	verify(black.session.seconds == 300 and white.session.seconds == 300, "Host controls both timers")
 	click(white, "menu")
 	verify(not white.session.paused, "Online clock runs in the menu")
@@ -110,6 +123,26 @@ func run():
 	verify(white.hud.scene_name == "game", "Host starts direct game")
 	black._home()
 	await until(func(): return white.hud.dialog == "lost", "Guest left")
+	white._home()
+	black.session.lan.search_address = "127.0.0.1"
+	click(white, "online")
+	click(white, "create")
+	var code = white.session.lan.code
+	verify(white.session.Rooms.valid_code(code), "Host has a six digit code")
+	click(black, "online")
+	click(black, "room_1")
+	black.hud.ip_entry.text = "%06d" % ((int(code) + 1) % 1000000)
+	click(black, "connect")
+	await until(
+		func(): return black.hud.dialog == "join" and black.hud.dialog_error != "", "Reject unknown room code"
+	)
+	verify(white.hud.dialog == "waiting", "Host unaffected by a mistyped code")
+	black.hud.ip_entry.text = code.left(3) + " " + code.right(3)
+	click(black, "connect")
+	await until(func(): return black.hud.scene_name == "game", "Join by six digits only")
+	verify(white.hud.scene_name == "game", "Code matched the waiting host")
+	black._home()
+	await until(func(): return white.hud.dialog == "lost", "Clean up code room")
 	white._home()
 	print("Rooms: ", count - failed, " passed, ", failed, " failed")
 	quit(1 if failed else 0)

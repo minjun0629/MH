@@ -306,3 +306,44 @@ func move_text() -> String:
 	if result != "":
 		line += ("1-0" if winner == 1 else ("0-1" if winner == -1 else "1/2-1/2"))
 	return line.strip_edges()
+
+
+# UCI is used at the engine, replay and relay boundaries. Convert text only
+# after validating the complete move. No untrusted string reaches the engine.
+func uci(ply: int) -> String:
+	var entry: Dictionary = records[ply]
+	var suffix = ""
+	if absi(entry.grid[entry.a]) == 1 and (entry.b < 8 or entry.b >= 56):
+		suffix = LETTER[entry.p].to_lower()
+	return coord(entry.a) + coord(entry.b) + suffix
+
+
+func line(until := -1) -> PackedStringArray:
+	var out := PackedStringArray()
+	for ply in records.size() if until < 0 else mini(until, records.size()):
+		out.append(uci(ply))
+	return out
+
+
+func parse_move(value: String) -> Array:
+	if value.length() not in [4, 5]:
+		return []
+	var i := FILES.find(value[0])
+	var j := FILES.find(value[2])
+	if i < 0 or j < 0 or value[1] not in "12345678" or value[3] not in "12345678":
+		return []
+	i += (int(value[1]) - 1) * 8
+	j += (int(value[3]) - 1) * 8
+	if j not in legal(i) or promotes(i, j) != (value.length() == 5):
+		return []
+	var p := 5
+	if value.length() == 5:
+		p = LETTER.to_lower().find(value[4])
+		if p not in [2, 3, 4, 5]:
+			return []
+	return [i, j, p]
+
+
+func play_uci(value: String) -> bool:
+	var move := parse_move(value)
+	return not move.is_empty() and play(move[0], move[1], move[2])

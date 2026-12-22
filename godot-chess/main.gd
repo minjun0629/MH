@@ -7,6 +7,23 @@ const Orbit = preload("res://scripts/orbit.gd")
 const Catalog = preload("res://scripts/catalog.gd")
 const Sound = preload("res://scripts/sound.gd")
 const Cache = preload("res://scripts/render_cache.gd")
+const Profile = preload("res://scripts/profile.gd")
+var profile := Profile.new()
+var picker: FileDialog
+const Journal = preload("res://scripts/journal.gd")
+var journal := Journal.new()
+var shelf_tab := 0
+var shelf_page := 0
+var save_warning := false
+const Review = preload("res://scripts/review.gd")
+var report: Review
+var finale := false
+var last_angle := "free"
+const Coach = preload("res://scripts/coach.gd")
+var coach := Coach.new()
+var thinking_stamp := -1
+var next_ai_time := 0
+var hint_move := ""
 const PREFS = "user://preferences.cfg"
 @onready var studio: Studio = $Atelier
 var hud := HUD.new()
@@ -17,6 +34,8 @@ var sound := Sound.new()
 var render_cache: Cache
 var prefs := {
 	"muted": false,
+	"level": 4,
+	"color": 0,
 	"fullscreen": false,
 	"finish": 0,
 	"duration": 0,
@@ -26,6 +45,14 @@ var prefs := {
 	"motion": true,
 	"auto": false
 }
+var persist := not (
+	OS.is_debug_build()
+	and (
+		OS.get_cmdline_args().has("-s")
+		or OS.get_cmdline_args().has("--script")
+		or DisplayServer.get_name() == "headless"
+	)
+)
 var title_time := 0.
 var selected := -1
 var hover_index := -1
@@ -49,7 +76,13 @@ var prior_dialog_on_prompt := ""
 
 func _ready():
 	get_window().min_size = Vector2i(880, 550)
-	_load_options()
+	if persist:
+		_load_options()
+	profile.open("user://player.json" if persist else "")
+	hud.player = profile
+	session.identity = profile.public_card()
+	journal.open("user://games.json" if persist else "")
+	hud.journal = journal
 	if Cache.needed():
 		render_cache = Cache.new()
 		render_cache.attach(self, studio)
@@ -58,6 +91,8 @@ func _ready():
 	session.name = "Session"
 	add_child(session)
 	add_child(sound)
+	add_child(coach)
+	coach.answered.connect(_coach_reply)
 	add_child(hud)
 	hud.prefs = prefs
 	hud.requested.connect(_action)
@@ -69,6 +104,7 @@ func _ready():
 	session.interrupted.connect(_lost)
 	session.offer_changed.connect(_offer_changed)
 	session.rewound.connect(_rewound)
+	session.missed.connect(_puzzle_miss)
 	hud_effect.layer = 70
 	add_child(hud_effect)
 	hud_effect.add_child(curtain)
@@ -101,6 +137,8 @@ func _load_options():
 	if prefs.duration not in session.TIMES:
 		prefs.duration = 0
 	prefs.finish = clampi(prefs.finish, 0, 2)
+	prefs.level = clampi(prefs.level, 1, 10)
+	prefs.color = clampi(prefs.color, 0, 2)
 
 
 func _preferences(save := true):
@@ -112,7 +150,7 @@ func _preferences(save := true):
 	sound.configure(prefs)
 	camera.animated = prefs.motion and not render_cache
 	hud.update_icons()
-	if not save:
+	if not save or not persist:
 		return
 	var cfg := ConfigFile.new()
 	for key in prefs:
@@ -132,7 +170,39 @@ func _fade_in():
 		)
 
 
+func _save_game(manual := false):
+	if session.puzzle:
+		return
+	if not journal.record(session, manual):
+		if manual or not save_warning:
+			hud.toast("대국을 저장하지 못했습니다. 저장 공간을 확인하세요.")
+		save_warning = true
+	elif manual:
+		hud.toast("보관함에 대국을 저장했습니다.")
+
+
+func _load_game(index: int):
+	var list := journal.list_for(shelf_tab)
+	if index < 0 or index >= list.size():
+		return
+	var saved := Journal.unpack(list[index])
+	if saved.is_empty():
+		hud.toast("기보가 손상되어 대국을 불러올 수 없습니다.")
+		return
+	session.restore(saved)
+	if session.archived:
+		_review(session.game.records.size())
+	else:
+		hud.toast("저장한 대국을 이어서 둡니다.")
+
+
 func _home():
+	if session.state == session.State.LIVE:
+		_save_game()
+	_end_finale()
+	report = null
+	hud.return_report = false
+	_cancel_search()
 	motion_timer += 1
 	session.close()
 	hud.dismiss()
@@ -149,6 +219,10 @@ func _home():
 
 
 func _begin():
+	_end_finale()
+	report = null
+	hud.return_report = false
+	_cancel_search()
 	motion_timer += 1
 	hud.dismiss()
 	hud.replay_ply = -1
@@ -157,7 +231,8 @@ func _begin():
 	_clear_pointer()
 	selected = -1
 	targets = []
-	camera.start(-1 if session.seat == -1 else 1, prefs.motion)
+	var side := -1 if session.seat == -1 or session.bot == 1 else 1
+	camera.start(session.puzzle.side if session.puzzle else side, prefs.motion)
 	studio.populate(session.game.b)
 	hud.game_view(session, camera.view_name, camera.side)
 	_show_targets()
@@ -191,6 +266,7 @@ func _clear_pointer():
 
 
 func _select(i: int):
+	hint_move = ""
 	selected = i
 	targets = session.game.legal(i) if i >= 0 else []
 	if selected >= 0:
@@ -222,6 +298,11 @@ func _submit(dest: int, p: int):
 
 
 func _played(a: int, b: int, capture: bool):
+	if not session.puzzle:
+		profile.move(session)
+	if session.state == session.State.LIVE:
+		_save_game()
+	_cancel_search()
 	motion_timer += 1
 	studio.execute(a, b, session.game.b, dragged_move)
 	camera.follow(b)
@@ -251,6 +332,8 @@ func _landing(stamp: int, capture: bool, check: bool):
 		sound.hit("check", -8.)
 	if (
 		prefs.auto
+		and not session.puzzle
+		and not session.bot
 		and session.seat == 0
 		and camera.side != session.game.turn
 		and session.state == session.State.LIVE
@@ -258,7 +341,32 @@ func _landing(stamp: int, capture: bool, check: bool):
 		_change_camera("flip")
 
 
+func _puzzle_miss():
+	_clear_pointer()
+	_select(-1)
+	hud.refresh_game()
+	hud.toast("이 수로는 메이트할 수 없어요. 다른 수를 찾아보세요.")
+
+
 func _finished():
+	if session.puzzle:
+		if session.puzzle.daily:
+			profile.solve(session.puzzle.day)
+		_cancel_search()
+		_clear_pointer()
+		hud.dismiss()
+		hud.set_hidden(false)
+		hud.refresh_game()
+		var completed = session.puzzle
+		if prefs.motion:
+			await get_tree().create_timer(.63).timeout
+		if session.puzzle == completed:
+			sound.hit("victory")
+			hud.puzzle_result()
+		return
+	profile.finish(session)
+	_save_game()
+	_cancel_search()
 	var stamp = motion_timer
 	_clear_pointer()
 	if selected != -1:
@@ -267,21 +375,52 @@ func _finished():
 	hud.set_hidden(false)
 	hud.refresh_game()
 	if prefs.motion:
-		await get_tree().create_timer(.55).timeout
-	if stamp != motion_timer or session.state != session.State.FINISHED:
+		await get_tree().create_timer(.4).timeout
+	if stamp != motion_timer or session.state != session.State.FINISHED or hud.dialog or hud.replay_ply >= 0:
 		return
 	sound.hit("victory" if session.game.winner else "draw")
-	hud.outcome()
+	if prefs.motion and session.game.result.ends_with("체크메이트"):
+		last_angle = camera.view_name
+		finale = true
+		var king: int = session.game.b.find(-6 * session.game.winner)
+		camera.close_up(king)
+		camera.target_pitch = 28.
+		camera.target_zoom = 1.18
+		camera.target_yaw = camera._shortest(.31 + (PI if session.game.winner == 1 else 0.))
+		studio.lens.set_shader_parameter("vignette", .89)
+		studio.lens.set_shader_parameter("cinematic", 1.)
+		studio._light_selection(king)
+		hud.set_hidden(true)
+		await get_tree().create_timer(1.36).timeout
+		if not finale or stamp != motion_timer or session.state != session.State.FINISHED:
+			return
+		hud.set_hidden(false)
+	hud.outcome(true)
+
+
+func _end_finale():
+	if not finale:
+		return
+	finale = false
+	studio._light_selection(-1)
+	studio.board_shot()
+	hud.set_hidden(false)
+	_change_camera(last_angle)
 
 
 func _rewound():
+	_save_game()
+	_end_finale()
+	report = null
+	hud.return_report = false
+	_cancel_search()
 	motion_timer += 1
 	_clear_pointer()
 	hud.replay_ply = -1
 	studio.populate(session.game.b)
 	_select(-1)
 	_refocus()
-	if prefs.auto and camera.side != session.game.turn:
+	if prefs.auto and not session.bot and camera.side != session.game.turn:
 		_change_camera("flip")
 	hud.refresh_game()
 	sound.hit("place")
@@ -298,22 +437,54 @@ func _lost():
 
 func _offer_changed():
 	hud.draw_offer()
-	if session.state == session.State.FINISHED and session.rematch:
+	if session.state == session.State.FINISHED and session.rematch and hud.dialog == "result":
 		hud.outcome()
 	if session.offer and session.offer != session.seat:
 		hud.set_hidden(false)
 		sound.hit("start")
 
 
+func _show_report():
+	if session.puzzle or session.state != session.State.FINISHED or session.game.records.is_empty():
+		return
+	_end_finale()
+	if report == null:
+		report = Review.new(session.game.records.size())
+	hud.report(report, coach.engine_name)
+	if not report.complete():
+		coach.request(session.game, "analysis", report.probabilities.size())
+
+
+func _inspect_best():
+	if not report or report.cursor < 0:
+		return
+	var code := report.suggestions[report.cursor]
+	var board = Session.Rules.new()
+	for move in session.game.line(report.cursor):
+		board.play_uci(move)
+	var best = board.parse_move(code)
+	if best.is_empty():
+		hud.toast("이 국면에는 추천 수가 없습니다.")
+		return
+	hud.return_report = true
+	_review(report.cursor)
+	studio.trace(best[0], best[1], true)
+	hud.toast("추천 수     " + code.left(2) + "  →  " + code.substr(2, 2))
+
+
 func _review(ply: int):
+	if session.puzzle:
+		return
 	if session.seat and session.state == session.State.LIVE:
 		return
+	_end_finale()
 	var game = session.game
 	hud.dismiss()
 	_clear_pointer()
 	selected = -1
 	targets = []
 	hud.timeline = true
+	_cancel_search()
 	session.pause_local(ply >= 0)
 	if ply < 0:
 		hud.replay_ply = -1
@@ -335,6 +506,11 @@ func _process(delta: float):
 	if hud.scene_name == "title":
 		if hud.dialog == "find" and session.lan.update():
 			hud.browse(session.lan)
+		elif hud.dialog == "lookup" and session.lan.update():
+			if not session.lan.rooms.is_empty():
+				_open(false, session.lan.rooms[0].ip, session.lan.requested)
+			elif not session.lan.searching:
+				hud.network(true, "방을 찾지 못했습니다. 코드와 같은 네트워크인지 확인하세요.")
 		if prefs.motion and not hud.dialog and not render_cache:
 			title_time += minf(delta, .08)
 			studio.menu_shot(title_time)
@@ -349,6 +525,22 @@ func _process(delta: float):
 			render_cache.gesture(rotate_button != 0 or dragging)
 		camera.update(delta)
 		hud.clocks()
+		if (
+			session.puzzle
+			and session.game.turn != session.puzzle.side
+			and _active_board()
+			and Time.get_ticks_msec() >= next_ai_time
+		):
+			session.puzzle_reply()
+		if (
+			session.bot
+			and session.bot == session.game.turn
+			and _active_board()
+			and thinking_stamp != motion_timer
+			and Time.get_ticks_msec() >= next_ai_time
+		):
+			thinking_stamp = motion_timer
+			coach.request(session.game, "turn", session.game.records.size(), session.bot_level)
 
 
 func _resized():
@@ -373,6 +565,14 @@ func _redraw():
 		hud.game_view(session, camera.view_name, camera.side)
 		camera.dirty = true
 	match dia:
+		"solved":
+			hud.puzzle_result()
+		"profile":
+			hud.profile_view()
+		"archive":
+			hud.archive(shelf_tab, shelf_page)
+		"cpu":
+			hud.computer()
 		"settings":
 			hud.options()
 		"guide":
@@ -383,12 +583,18 @@ func _redraw():
 			hud.network(dia == "join", err)
 		"find":
 			hud.browse(session.lan)
+		"lookup":
+			hud.lookup(session.lan.requested)
 		"waiting":
-			hud.waiting(session.seat == 1, address)
+			hud.waiting(
+				session.seat == 1, address, session.lan.code if session.seat == 1 and session.lan.socket else ""
+			)
 		"promotion":
 			hud.promotion()
 		"result":
 			hud.outcome()
+		"report":
+			hud.report(report, coach.engine_name)
 		"lost":
 			hud.disconnected()
 		_:
@@ -427,6 +633,8 @@ func _change_camera(key: String):
 
 
 func _open_menu():
+	_end_finale()
+	_cancel_search()
 	if hud.replay_ply >= 0:
 		_review(-1)
 	_clear_pointer()
@@ -442,12 +650,18 @@ func _resume():
 
 func _back():
 	match hud.dialog:
+		"report":
+			_cancel_search()
+			hud.outcome()
+		"result":
+			_end_finale()
+			_resume()
 		"settings", "guide":
 			if prior_dialog == "menu":
 				hud.pause_screen()
 			else:
 				_resume()
-		"find":
+		"find", "lookup":
 			session.lan.stop()
 			hud.network(true)
 		"waiting":
@@ -477,21 +691,30 @@ func _host_address() -> String:
 	return "127.0.0.1"
 
 
-func _open(host: bool, room_address := ""):
+func _open(host: bool, room_address := "", expected_code := ""):
 	var ip = room_address
 	if not host and ip.is_empty():
 		ip = hud.ip_entry.text.strip_edges()
-	if not host and not ip.is_valid_ip_address():
-		hud.network(true, "올바른 IP 주소를 입력하세요.")
+	var candidate = ip.replace(" ", "").replace("-", "")
+	if not host and session.Rooms.valid_code(candidate):
+		if session.lan.find("", candidate):
+			hud.lookup(candidate)
+		else:
+			hud.network(true, "방 검색을 시작할 수 없습니다. 호스트 IP를 입력하세요.")
 		return
-	var err = session.open_room(1 if host else -1, ip, prefs.duration)
+	if not host and not ip.is_valid_ip_address():
+		hud.network(true, "여섯 자리 방 코드 또는 IP 주소를 입력하세요.")
+		return
+	var err = session.open_room(1 if host else -1, ip, prefs.duration, expected_code)
 	if err != OK:
 		hud.network(not host, "UDP 24680 포트가 이미 사용 중입니다." if host else "이 주소에 연결할 수 없습니다.")
 		return
-	hud.waiting(host, _host_address() if host else ip)
+	hud.waiting(host, _host_address() if host else ip, session.lan.code if host and session.lan.socket else "")
 
 
 func _toggle_history():
+	if session.puzzle:
+		return
 	if hud.replay_ply >= 0:
 		_review(-1)
 	hud.timeline = not hud.timeline
@@ -502,6 +725,49 @@ func _catalog(index: int, color: int, pattern: bool):
 	_clear_pointer()
 	gallery.select(index, color, pattern)
 	hud.catalog(gallery)
+
+
+func _open_photo():
+	if not is_instance_valid(picker):
+		picker = FileDialog.new()
+		picker.title = "프로필 사진 선택"
+		picker.access = FileDialog.ACCESS_FILESYSTEM
+		picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		picker.filters = PackedStringArray(["*.jpg,*.jpeg,*.png; JPEG, PNG"])
+		picker.use_native_dialog = true
+		picker.file_selected.connect(_photo_selected)
+		add_child(picker)
+	picker.popup_centered_ratio(.68)
+
+
+func _photo_selected(path: String):
+	if hud.dialog != "profile":
+		return
+	var image = profile.load_photo(path)
+	if image == null:
+		hud.toast("8MB 이하, 4096px 이하의 PNG 또는 JPG를 선택하세요.")
+		return
+	hud.pending_image = image
+	hud.draft_avatar = -1
+	hud.profile_view()
+
+
+func _apply_profile():
+	var nick := Profile.clean_name(hud.draft_name)
+	if nick.is_empty() or nick != hud.draft_name.strip_edges():
+		hud.toast("닉네임은 한글, 영문, 숫자 등으로 1~12자까지 입력하세요.")
+		return
+	if hud.draft_avatar < 0 and hud.pending_image != null and not profile.set_photo(hud.pending_image):
+		hud.toast("사진을 저장하지 못했습니다.")
+		return
+	profile.nickname = nick
+	profile.avatar = hud.draft_avatar
+	profile.title = hud.draft_title
+	var saved := profile.flush()
+	session.identity = profile.public_card()
+	hud.dismiss()
+	hud.title()
+	hud.toast("프로필을 저장했습니다." if saved else "프로필을 기기에 저장하지 못했습니다.")
 
 
 func _action(key: String):
@@ -516,8 +782,35 @@ func _action(key: String):
 			_catalog(gallery.kind, gallery.side, not gallery.diagram)
 		"home_exit":
 			_home()
+		"puzzle":
+			session.training()
+		"puzzle_reset":
+			session.training(-1 if session.puzzle.daily else session.puzzle.index)
+		"puzzle_more":
+			session.training(session.puzzle.index + 1)
+		"profile":
+			hud.profile_view(true)
+		"profile_save":
+			_apply_profile()
+		"pick_photo":
+			_open_photo()
+		"archive":
+			shelf_tab = int(journal.list_for(0).is_empty() and not journal.finished.is_empty())
+			shelf_page = 0
+			hud.archive(shelf_tab, shelf_page)
+		"save":
+			if not session.seat and session.state == session.State.LIVE:
+				_save_game(true)
 		"local":
 			session.local(prefs.duration)
+		"cpu":
+			hud.computer()
+		"cpu_start":
+			_preferences()
+			var bot = [-1, 1, [-1, 1].pick_random()][prefs.color]
+			session.local(prefs.duration, bot, prefs.level)
+		"hint":
+			_hint()
 		"online", "room_0":
 			hud.network(false)
 		"room_1":
@@ -533,6 +826,9 @@ func _action(key: String):
 			var joining = session.seat == -1
 			session.close()
 			hud.network(joining)
+		"copy_code":
+			DisplayServer.clipboard_set(session.lan.code)
+			hud.toast("방 코드를 복사했습니다.")
 		"copy_ip":
 			DisplayServer.clipboard_set(hud.room_ip)
 			hud.toast("호스트 IP를 복사했습니다.")
@@ -594,10 +890,24 @@ func _action(key: String):
 		"yes_leave", "home":
 			_home()
 		"yes_restart":
-			session.local(session.seconds)
+			session.local(session.control, session.bot, session.bot_level)
 		"yes_resign", "yes_draw", "accept", "decline":
 			_resume()
 			session.action("draw" if key == "accept" else key.trim_prefix("yes_"))
+		"report":
+			_show_report()
+		"report_next":
+			for step in report.grades.size():
+				var target := (report.cursor + step + 1) % report.grades.size()
+				if report.grades[target] >= 2:
+					report.cursor = target
+					report.manual = true
+					break
+			hud.update_report(report, coach.engine_name)
+		"show_best":
+			_inspect_best()
+		"back_result":
+			_back()
 		"again":
 			session.action("rematch")
 		"review":
@@ -611,13 +921,39 @@ func _action(key: String):
 		_:
 			var index := int(key.get_slice("_", 1))
 			match key.get_slice("_", 0):
+				"avatar":
+					hud.draft_avatar = index
+					hud.profile_view()
+					return
+				"medal":
+					if index in profile.medals:
+						hud.draft_title = index
+						hud.profile_view()
+					return
+				"load":
+					_load_game(index)
+					return
+				"shelf", "page":
+					if key.begins_with("shelf"):
+						shelf_tab = index
+						shelf_page = 0
+					else:
+						shelf_page = index
+					hud.archive(shelf_tab, shelf_page)
+					return
+				"focus":
+					if report and index >= 0 and index < report.grades.size():
+						report.cursor = index
+						report.manual = true
+						hud.update_report(report, coach.engine_name)
+					return
 				"near":
 					if index < 0 or index >= session.lan.rooms.size():
 						return
 					var address: String = session.lan.rooms[index].ip
 					session.lan.stop()
 					hud.last_input = address
-					_open(false, address)
+					_open(false, address, session.lan.rooms[index].code)
 					return
 				"figure":
 					_catalog(index, gallery.side, gallery.diagram)
@@ -632,6 +968,14 @@ func _action(key: String):
 					hud.dismiss()
 					_submit(promote_dest, index)
 					return
+				"level":
+					prefs.level = index + 1
+					hud.computer()
+					return
+				"color":
+					prefs.color = index
+					hud.computer()
+					return
 				"limit":
 					prefs.duration = session.TIMES[index]
 				"theme":
@@ -644,7 +988,9 @@ func _action(key: String):
 				_:
 					return
 			_preferences()
-			if hud.dialog == "host":
+			if hud.dialog == "cpu":
+				hud.computer()
+			elif hud.dialog == "host":
 				hud.network(false)
 			else:
 				hud.options()
@@ -719,13 +1065,18 @@ func _hover(i: int):
 	# On software drivers a full redraw per hovered square causes input lag.
 	if not render_cache or dragging:
 		studio.hover(i)
+		if selected >= 0 and hint_move.is_empty() and not dragging:
+			studio.trace(selected, i if i in targets else -1)
 	var can_click = i >= 0 and (i in targets or session.game.b[i] * session.game.turn > 0)
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if can_click else Input.CURSOR_ARROW)
 
 
 func _key(e: InputEventKey) -> bool:
 	if e.keycode == KEY_ESCAPE:
-		if hud.dialog:
+		if finale and not hud.dialog:
+			_end_finale()
+			hud.outcome()
+		elif hud.dialog:
 			_back()
 		elif hud.scene_name == "title":
 			_action("exit")
@@ -766,6 +1117,8 @@ func _key(e: InputEventKey) -> bool:
 			_action("zen")
 		KEY_H:
 			_action("history")
+		KEY_I:
+			_hint()
 		KEY_V:
 			_change_camera("front")
 		KEY_C:
@@ -839,7 +1192,72 @@ func _unhandled_input(event: InputEvent):
 				_select(-1)
 
 
+func _cancel_search():
+	coach.cancel()
+	hint_move = ""
+	thinking_stamp = -1
+	next_ai_time = Time.get_ticks_msec() + (420 if prefs.motion else 40)
+
+
+func _active_board() -> bool:
+	return (
+		session.state == session.State.LIVE
+		and not session.paused
+		and hud.dialog == ""
+		and hud.replay_ply < 0
+		and hud.scene_name == "game"
+	)
+
+
+func _hint():
+	if not _active_board() or session.seat or not session.can_move():
+		return
+	_clear_pointer()
+	if session.puzzle:
+		session.puzzle.hints += 1
+		_coach_reply("hint", session.game.records.size(), session.puzzle.line[session.puzzle.step], 0)
+		hud.refresh_game()
+	else:
+		coach.request(session.game, "hint", session.game.records.size())
+
+
+func _coach_reply(kind: String, ply: int, code: String, score: int):
+	if kind == "analysis":
+		if not report or hud.dialog != "report" or session.state != session.State.FINISHED:
+			return
+		if report.accept(session.game, ply, code, score):
+			hud.update_report(report, coach.engine_name)
+			if not report.complete():
+				coach.request(session.game, "analysis", ply + 1)
+		return
+	if ply != session.game.records.size() or session.seat:
+		return
+	if kind == "turn":
+		thinking_stamp = -1
+		if _active_board() and not session.computer_move(code):
+			next_ai_time = Time.get_ticks_msec() + 500
+		return
+	if kind == "hint" and _active_board() and session.can_move():
+		var move = session.game.parse_move(code)
+		if move.is_empty():
+			return
+		_select(move[0])
+		hint_move = code
+		studio.trace(move[0], move[1], true)
+		hud.toast(
+			(
+				"추천 수     "
+				+ code.left(2)
+				+ "  →  "
+				+ code.substr(2, 2)
+				+ ("  = " + code.right(1).to_upper() if code.length() == 5 else "")
+			)
+		)
+
+
 func _shutdown():
+	if session.state == session.State.LIVE:
+		_save_game()
 	session.close()
 	sound.stop_all()
 	get_tree().quit()
