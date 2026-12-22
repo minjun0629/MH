@@ -2,6 +2,8 @@ extends Node3D
 ## The 3D scene, mouse controller and UI observe a single chess session.
 const Director = preload("res://battle/director.gd")
 var war := Director.new()
+const Touch = preload("res://scripts/touch.gd")
+var touch := Touch.new()
 const Online = preload("res://net/online.gd")
 var online := Online.new()
 const Studio = preload("res://scripts/atelier.gd")
@@ -1108,6 +1110,8 @@ func _pixel(where: Vector2) -> Vector2:
 
 func _input(event: InputEvent):
 	hud.last_activity = Time.get_ticks_msec()
+	if touch.handle(self, event):
+		return
 	if hud.scene_name == "battle" and not event is InputEventKey:
 		war.pointer(event)
 		return
@@ -1260,6 +1264,8 @@ func _key(e: InputEventKey) -> bool:
 
 
 func _unhandled_input(event: InputEvent):
+	if touch.synthesized(event):
+		return
 	if hud.scene_name == "battle":
 		war.input(event)
 		return
@@ -1390,6 +1396,7 @@ func _notification(what):
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
 		_shutdown()
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and is_node_ready():
+		touch.reset()
 		if hud.scene_name == "battle":
 			war._clear_pointer()
 		else:
