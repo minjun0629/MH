@@ -22,6 +22,10 @@ var stone: ShaderMaterial
 var heaven: ShaderMaterial
 var field: Node3D
 var amber: Material
+var flame: ShaderMaterial
+var pennant: ShaderMaterial
+var snow: Material
+var pine: Material
 var rim: Material
 var rock: Material
 var bronze: Material
@@ -72,6 +76,14 @@ func build(id: int):
 	support = w.surface(["6c7d8a", "8aa6c2", "54303c"][stage], .15, .36, 4)
 	glow = _lit(Color(colors[7]))
 	amber = _lit(Color("ffc660"))
+	flame = ShaderMaterial.new()
+	flame.shader = preload("res://shaders/flame.gdshader")
+	material_time.append(flame)
+	pennant = ShaderMaterial.new()
+	pennant.shader = preload("res://shaders/banner.gdshader")
+	material_time.append(pennant)
+	snow = w.surface("d4ebf5", .04, .58, 4)
+	pine = w.surface("123744", .026, .59, 4)
 	shine = w.surface(["405867", "72c1d6", "893b35"][stage], .32, .124, 5)
 	_sky()
 	_platform()
@@ -215,6 +227,10 @@ func _obstacle(base: Node3D, p: Vector3):
 				w.box(base, p + Vector3(.249 * side, .637, .249 * signum), Vector3(.235, .16, .232), support)
 		w.turned(base, p, [.19, .556, .18, .59, .015, .82], shine, 5)
 		_aura_stone(p + Vector3.UP * .7)
+	elif stage == 1:
+		w.turned(base, p, [.39, .15, .416, .27, .295, .46, .192, .5, 0., .5], snow, 7)
+		_pine(base, p + Vector3.UP * .29, .996)
+		_pine(base, p + Vector3(-.19, .25, .139), .658)
 	else:
 		for i in 6:
 			var a := i * TAU / 5.
@@ -285,7 +301,7 @@ func _shrine(i: int, p: Vector3):
 		old = ring
 	w.solid(relic, w._build(st), gold)
 	w.ring(relic, Vector3.DOWN * .089, .169, .021, gold, 40)
-	w.turned(relic, Vector3.ZERO, [.142, -.11, .144, -.066, .134, .016, .103, .039, 0., .066], amber, 24)
+	w.turned(relic, Vector3.ZERO, [.142, -.11, .144, -.066, .126, -.026, 0., -.029], rim, 24)
 	for k in 5:
 		var a := k * TAU / 5.
 		w.sphere(relic, Vector3(.239 * cos(a), .156, .239 * sin(a)), Vector3.ONE * .037, amber)
@@ -336,7 +352,16 @@ func _bastion(base: Node3D, p: Vector3):
 	w.turned(base, p, [.419, .0, .405, .063, .368, .085, .261, .242, .298, .345, .096, .365], rim, 12)
 	for h in [-.61, .08, .354]:
 		w.ring(base, p + Vector3.UP * h, .558 if h < 0. else (.382 if h < .1 else .295), .028, trim, 16)
-	w.turned(base, p, [.216, .33, .217, .47, .116, .664, .001, .86], amber, 7)
+	for k in 5:
+		var a := k * TAU / 4.
+		var center := (
+			p + Vector3(.124 * sin(a), .35, .124 * cos(a)) * (Vector3(0., 1., 0.) if k == 4 else Vector3.ONE)
+		)
+		var tongue := w.turned(
+			base, center, [.142, .0, .156, .13, .119, .36, .078, .58, .044, .79, .009, 1.], flame, 9
+		)
+		tongue.rotation.y = a
+		tongue.scale = Vector3(.81 if k != 4 else 1., .398 + .08 * sin(a) if k != 4 else .664, .81)
 	aura(field, p + Vector3.UP * .6, Color("ff9231"), 2.19, .83)
 
 
@@ -376,17 +401,57 @@ func _spire(parent: Node3D, p: Vector3, h: float, r: float):
 	)
 	w.turned(n, Vector3.ZERO, [r * 1.31, h * .881, r * 1.32, h * .913], trim, 10)
 	w.turned(n, Vector3.ZERO, [r * .101, h * 1.34, .008, h * 1.48], trim, 8)
+	if h > 3.:
+		var center := Vector3.UP * h * 1.37
+		w.bar(n, center, center + Vector3.UP * 1.86, .043, trim)
+		var cloth := PlaneMesh.new()
+		cloth.orientation = PlaneMesh.FACE_Z
+		cloth.size = Vector2(2.13, .75)
+		cloth.subdivide_width = 19
+		cloth.subdivide_depth = 3
+		w.solid(n, cloth, pennant, center + Vector3(1.065, 1.34, 0.))
 
 
 func _pine(parent: Node3D, p: Vector3, h: float):
 	w.turned(parent, p, [h * .037, 0., h * .016, h * .87], rim, 6)
-	for k in 4:
-		var y := h * (.141 + k * .16)
-		var r := h * (.202 - .030 * k)
-		w.turned(parent, p, [r, y, r * .061, y + h * .431], rock, 7)
-		w.turned(
-			parent, p, [r * .887, y + h * .071, r * .257, y + h * .308, r * .046, y + h * .444], support, 7
+	for k in 5:
+		var y := h * (.123 + k * .142)
+		var r := h * (.27 - .037 * k)
+		var bough := w.turned(
+			parent, p, [.0, y - .037 * h, r, y, r * .65, y + .104 * h, .02 * r, y + .346 * h], pine, 9
 		)
+		var frost := w.turned(
+			parent, p, [r * .87, y + .052 * h, r * .63, y + .159 * h, .011 * r, y + .348 * h], snow, 9
+		)
+		bough.rotation.y = k * 1.26
+		frost.rotation.y = k * 1.26
+
+
+func _viaduct(root: Node3D, a: Vector3, b: Vector3):
+	var forward := (b - a).normalized()
+	var right := Vector3.UP.cross(forward).normalized()
+	var height := a.distance_to(b) * .315
+	var prev := a + Vector3.DOWN * (height + .39)
+	for s in [-1, 1]:
+		var p: Vector3 = a + right * .42 * s
+		var q: Vector3 = b + right * .42 * s
+		w.bar(root, p, q, .27, support)
+		w.bar(root, p + Vector3.UP * .34, q + Vector3.UP * .34, .11, trim)
+	for j in 15:
+		var f := j / 14.
+		var pos := a.lerp(b, f)
+		w.box(root, pos, Vector3(1.03, .46, a.distance_to(b) / 14. + .034), rock).rotation.y = atan2(
+			forward.x, forward.z
+		)
+		if j % 2 == 0:
+			for signum in [-1, 1]:
+				w.box(root, pos + right * .414 * signum + Vector3.UP * .21, Vector3(.26, .64, .26), support)
+		if j > 0:
+			var arch := pos + Vector3.DOWN * (height * (1. - sin(PI * f)) + .39)
+			w.bar(root, prev, arch, .698, support)
+			if j % 2 == 0:
+				w.bar(root, pos, arch, .37, rock)
+			prev = arch
 
 
 func _rim_world():
@@ -402,11 +467,19 @@ func _rim_world():
 		)
 		if stage == 1:
 			w.turned(horizon, p, [r * .455, h * .793, r * .115, h * 1.009, .001, h * 1.068], support, 6)
+	var landings: Array[Vector3] = []
+	var lava := ShaderMaterial.new()
+	if stage == 2:
+		lava.shader = preload("res://shaders/lava.gdshader")
+		lava.set_shader_parameter("rock", w.CHANNELS)
+		material_time.append(lava)
+		w.plane(horizon, Vector3.DOWN * 16.42, Vector2.ONE * 94., lava)
 	for k in 14:
 		var angle := k * TAU / 14. + .125
 		var distance := rng.randf_range(12.2, 21.1)
 		var offset := Vector3(sin(angle) * distance, -rng.randf_range(2.1, 7.2), cos(angle) * distance)
 		var cliff := _node(horizon, offset, angle)
+		landings.append(offset)
 		var h := rng.randf_range(3.3, 7.5)
 		w.turned(
 			cliff,
@@ -423,13 +496,31 @@ func _rim_world():
 			for j in 5:
 				w.box(cliff, Vector3(-1.34 + .65 * j, .986, .434), Vector3(.46, .45, .249), support)
 		elif stage == 1:
-			w.turned(cliff, Vector3.ZERO, [2.84, -.34, 2.71, .017, .0, .174], support, 9)
+			w.turned(cliff, Vector3.ZERO, [2.84, -.34, 2.71, .017, .0, .174], snow, 9)
 			for j in 10:
 				_pine(
 					cliff,
 					Vector3(rng.randf_range(-1.94, 1.94), .08, rng.randf_range(-1.645, 1.65)),
 					rng.randf_range(1.8, 5.7)
 				)
+		elif k % 2 == 0:
+			var cone := w.turned(
+				cliff,
+				Vector3.ZERO,
+				[3.04, -.43, 2.57, .28, 1.741, 1.05, 1.16, 1.89, 1.07, 1.92, .918, 1.67],
+				rim,
+				13
+			)
+			cone.rotation.y = angle
+			w.turned(cliff, Vector3.ZERO, [1.03, 1.688, .0, 1.688], lava, 15)
+			w.ring(cliff, Vector3.UP * 1.87, 1.06, .063, glow, 20)
+			aura(cliff, Vector3.UP * 2.01, Color("ff5512"), 8., 1.33)
+			for j in 4:
+				var dir := Vector3(sin(j * 1.8 + angle), 0., cos(j * 1.8 + angle))
+				var mouth := dir * 1.11 + Vector3.UP * 1.89
+				var elbow := dir * 1.801 + Vector3.UP * 1.061
+				w.bar(cliff, mouth, elbow, .116, glow)
+				w.bar(cliff, elbow, dir * 2.78 + Vector3.UP * .053, .118, glow)
 		else:
 			for j in 8:
 				var height := rng.randf_range(.82, 6.5)
@@ -439,6 +530,10 @@ func _rim_world():
 				)
 				if j % 2 == 0:
 					w.turned(cliff, p, [.349, 0., .223, .846 * height, .032, height], glow, 5)
+	if stage == 0:
+		for i in landings.size():
+			if i % 5 != 1:
+				_viaduct(horizon, landings[i], landings[(i + 1) % landings.size()])
 	for i in 102:
 		var a := rng.randf() * TAU
 		var d := rng.randf_range(7.1, 18.)
