@@ -1,0 +1,22 @@
+[gd_resource type="SpriteFrames" load_steps=17 format=3]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/assets/characters/enemies/polar_bear/idle/frame_01.png" id="1"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/assets/characters/enemies/polar_bear/idle/frame_02.png" id="2"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/assets/characters/enemies/polar_bear/idle/frame_03.png" id="3"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/assets/characters/enemies/polar_bear/idle/frame_04.png" id="4"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/assets/characters/enemies/polar_bear/idle/frame_05.png" id="5"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/assets/characters/enemies/polar_bear/idle/frame_06.png" id="6"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/assets/characters/enemies/polar_bear/idle/frame_07.png" id="7"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/assets/characters/enemies/polar_bear/idle/frame_08.png" id="8"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/variants/enemies_with_fx/polar_bear/greatsword/frame_01.png" id="9"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/variants/enemies_with_fx/polar_bear/greatsword/frame_02.png" id="10"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/variants/enemies_with_fx/polar_bear/greatsword/frame_03.png" id="11"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/variants/enemies_with_fx/polar_bear/greatsword/frame_04.png" id="12"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/variants/enemies_with_fx/polar_bear/greatsword/frame_05.png" id="13"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/variants/enemies_with_fx/polar_bear/greatsword/frame_06.png" id="14"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/variants/enemies_with_fx/polar_bear/greatsword/frame_07.png" id="15"]
+[ext_resource type="Texture2D" path="res://ATUS_Final_Assets/variants/enemies_with_fx/polar_bear/greatsword/frame_08.png" id="16"]
+[resource]
+animations = [
+{"name": &"idle","speed":10.0,"loop":true,"frames":[{"duration": 1.7000,"texture": ExtResource("1")}, {"duration": 1.7000,"texture": ExtResource("2")}, {"duration": 1.7000,"texture": ExtResource("3")}, {"duration": 1.7000,"texture": ExtResource("4")}, {"duration": 1.7000,"texture": ExtResource("5")}, {"duration": 1.7000,"texture": ExtResource("6")}, {"duration": 1.7000,"texture": ExtResource("7")}, {"duration": 1.7000,"texture": ExtResource("8")}]},
+{"name": &"greatsword","speed":10.0,"loop":false,"frames":[{"duration": 1.8000,"texture": ExtResource("9")}, {"duration": 0.9000,"texture": ExtResource("10")}, {"duration": 1.2000,"texture": ExtResource("11")}, {"duration": 0.8000,"texture": ExtResource("12")}, {"duration": 1.5000,"texture": ExtResource("13")}, {"duration": 1.0000,"texture": ExtResource("14")}, {"duration": 1.3000,"texture": ExtResource("15")}, {"duration": 2.6000,"texture": ExtResource("16")}]}
+]

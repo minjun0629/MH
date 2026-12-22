@@ -1,0 +1,42 @@
+[gd_scene format=3 uid="uid://55c4b64vxbjj"]
+
+[ext_resource type="Texture2D" uid="uid://1utfsivt3sej" path="res://icon.svg" id="1_2y041"]
+[ext_resource type="Script" path="res://RelicSlot.gd" id="1_6q22r"]
+
+[node name="RelicSlot" type="Panel" unique_id=177832038]
+custom_minimum_size = Vector2(60, 60)
+script = ExtResource("1_6q22r")
+
+[node name="SelectionBorder" type="Panel" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="RelicIcon" type="TextureRect" parent="." unique_id=1969507944]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 6.0
+offset_right = 54.0
+offset_bottom = 54.0
+mouse_filter = 2
+texture = ExtResource("1_2y041")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ChargeLabel" type="Label" parent="." unique_id=1536671398]
+layout_mode = 0
+offset_left = 43.0
+offset_right = 56.0
+offset_bottom = 23.0
+text = "3"
+horizontal_alignment = 2
+
+[node name="SelectionLabel" type="Label" parent="." unique_id=1398223047]
+visible = false
+layout_mode = 0
+offset_top = 36.0
+offset_right = 40.0
+offset_bottom = 58.0
+text = "선택"

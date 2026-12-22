@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://ck3iqxx2p41lm"
+path="res://.godot/imported/AtusPixel8.fnt-8ba095356b32289125897cf6c40bd868.fontdata"
+
+[deps]
+
+source_file="res://ATUS_CombatUI/fonts/AtusPixel8.fnt"
+dest_files=["res://.godot/imported/AtusPixel8.fnt-8ba095356b32289125897cf6c40bd868.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2
